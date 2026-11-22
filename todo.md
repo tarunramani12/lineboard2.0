@@ -4,6 +4,45 @@ The single list of open tasks. Read it at the start of every session, tick items
 
 Last updated: 2026-11-15
 
+## Data model rebuild (owner said go 2026-11-17)
+- [x] 0046 written and tested locally (57 checks), app screens built. [ ] Owner pastes 0046 in the SQL Editor; [ ] live Chrome test; [ ] deploy; [ ] docs/planning-document.md update
+- [ ] PARKED: red box and filter. A small red box in the quick action bar of a department's page (Props for Art, Gear for Costume, Makeup and hair, Sound, Special effects, VFX) with the number of breakdown sheets that have something in that department's box; clicking it opens the Breakdown filtered to those sheets. Breakdown page gets a matching filter button in its quick action bar (owner, admins and Direction pick the department). Camera, Lighting and grip, Production and Post show none for now. Needs `department_templates.breakdown_field`.
+- [ ] PARKED: layered links between departments' tables (read only references)
+
+## Requested 2026-11-17
+- [x] Fixed: email invites were never accepted on sign-in (a request that was never sent)
+- [ ] Owner: delete the row `lbtest-claude@example.com` from `project_creators`
+- [x] Script editor: lines no longer cut off when zoomed (refit on zoom, width, font load, rotation)
+- [x] Shots page has two sub pages: Shots (list) and Storyboard (large cards), same buttons and folds
+- [x] Equipment is called Gear everywhere people read it (internal names unchanged)
+- [x] Departments, heads and per-department access: written and tested locally (0045, 60 database checks), app screens done. [x] 0045 applied, browser tested live, deployed 2026-11-17; [ ] one Cast and crew row with several departments (person_departments); [ ] name heads for existing departments that have members but no head
+- [ ] Later (owner said wait): layered ownership model (project / block / call sheet) and links between departments' tables
+- [ ] Reminder: 'Owning team' / 'Managed by' wording. Use one name everywhere and hide the field when only one team could own the row
+
+## Deployed 2026-11-17
+- [x] Block 01 default schedule (0044) and the whole batch since 2026-11-16 deployed
+- [ ] Owner: run the cleanup SQL for the leftover test account `lbtest1794869664@example.com` / project 'Layout test'
+- [ ] Not committed to git yet (say 'commit' when you want it)
+
+## People and departments (2026-11-17)
+- [x] 0043 applied (owner pasted it 2026-11-17; verified)
+- [x] Browser test of the person dialog, Cast and Crew sub pages, roles (20 checks, desktop and phone)
+- [ ] Still to test in a browser: call times on a call sheet, Detect cast, join with a code and a role. (deployed)
+- [ ] Decide: should the call sheet cast list use each person's scenes instead of matching names?
+- [ ] Decide: backup zip does not include Cast and crew; add it (contacts need care)
+
+## Owner requests of 2026-11-16 (built, type-checked, unit tests pass; NOT browser-tested, NOT committed, NOT deployed)
+- [x] Script: new projects give the Direction team edit on Script (migration 0042 applied through the connector). Other teams stay at none; existing projects unchanged.
+- [x] Phone bar says Crew instead of Cast (short name); the full name stays Cast and crew.
+- [x] Cast rows no longer have call time and make-up time (form and table); crew rows keep them.
+- [x] Swipe to delete: swipes can start on buttons, a lean towards sideways, a flick opens it; trackpad decides once per gesture.
+- [x] Locations: Breakdown location and Schedule shoot-day location are now a dropdown of the Locations page plus Type a location.
+- [x] Layout (2026-11-16): on screens 640px and wider the section list now starts right under the logo bar and runs to the bottom; the info bar and quick bar sit beside it at the top of the content (HeaderSlot in `HeaderShell.tsx`, `--topbar-h` and `--header-h`). Checked in Chrome at 1440, 1180 and 390 wide with a test account (deleted). Also checked: new project has Direction at edit on Script; phone bar says Crew.
+- [ ] Still not browser-tested: swipe to delete on a real iPad, Breakdown and Schedule location dropdown, cast form without call times. Then deploy
+- [ ] Call sheet cast table still has Make-up and Call columns that are now always empty or the general call: decide whether to remove Make-up there
+
+- [ ] Owner: delete the leftover test data from the 2026-11-16 layout check (my cleanup SQL was declined): in the Supabase SQL Editor run the delete of project 'Layout test', the `project_creators` row and the auth user for `lbtest1794869664@example.com` (exact SQL was given in chat)
+
 ## Google sign-in: LIVE (published by the owner 2026-11-15; button switched on and deployed)
 The Continue with Google button shows on Sign in and Create account (`VITE_GOOGLE_SIGNIN=on` in `app/.env.local`). Supabase answers with a redirect to Google.
 - [x] Privacy and terms pages written short (only what is needed and legal; `/privacy`, `/terms`, `app/src/pages/Legal.tsx`), linked under the sign-in and sign-up cards. DEPLOYED 2026-11-15 together with the new Overview, Locations name and unstretched phone buttons; both pages answer 200 on lineboard.app. Not committed.
@@ -32,7 +71,6 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 - [ ] Later: calendar download (.ics) for locations
 - [ ] Keep an eye on map use (OpenStreetMap light use): review when LineBoard has real users, move to a paid tile provider if it grows
 - [ ] Before selling LineBoard: confirm MET Norway terms and usage limits (credit line, header, cache rules); the weather function sends User-Agent `LineBoard/1.0 (https://lineboard.app)`
-- [ ] Future: budget and accounting read `location_costs`
 - [ ] Shoot day booking: `location_availability.day_id` exists but nothing sets it yet (Schedule could mark a day booked automatically)
 
 ## Payments and plans (decided 2026-11-15, see summary.md and the plan file is-there-a-free-rustling-feigenbaum.md)
@@ -58,6 +96,17 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 - [ ] Owner: delete the leftover test row `lbfindtest@example.com` in `project_creators` (my cleanup SQL was declined; the test account and project were deleted)
 - [ ] Owner to look at it on a real phone and in dark mode (Chrome checks passed at 1280 and 390 wide)
 - [ ] Filter button next to the search (owner asked to keep this for later): INT / EXT, DAY / NIGHT, DAWN / DUSK from the heading (`headingParts()` in `lib/schedule.ts`), plus "Revised" on Script and "No shots yet" on Shot list and Storyboard; OR within a group, AND across groups, combined with the search; badge on the button shows how many are on
+
+## Script editing mode and navigation choices (built 2026-11-16, NOT deployed)
+- [x] Deployed 2026-11-16 (deployment a68b8f78, not committed). [ ] Owner: say "commit" to save it to GitHub
+- [ ] Owner to check on a phone and a tablet: write the first scene of an empty script, add a scene at the end and after a scene, edit a scene, the line kind buttons, Enter and Tab, Save and the X, zoom, then the Navigation card in Export and settings (untick Props, see it leave the bar; Export and settings cannot be unticked)
+- [ ] Delete the unused old editor CSS (`.lb-editor*`, `.lb-preview`, `.lb-script-input`)
+- [ ] Idea, not asked: page breaks drawn every page in script editing mode; scene number shown at the left margin
+
+## Seamless header (built 2026-11-16)
+- [x] Deployed 2026-11-16 (deployment 137cb171, not committed). [ ] Owner to check every page on a phone and a tablet, light and dark: the header is one colour with no lines, the stripes at the top left, the hamburger, the quick actions, the sidebar or bottom bar
+- [ ] Watch the crowded quick bars on a narrow phone (Locations, Cast and crew, Breakdown): they wrap, so the header grows; decide if some should move into the hamburger
+- [ ] Delete the unused `.lb-page-head` CSS rules
 
 ## Shots page (merged 2026-11-16)
 - [ ] Owner to check on a phone and a tablet: the rows with pictures, opening a shot (Details and Frame tabs), drawing a frame, Mark done and Reopen, both PDFs, the picture size limit, drag to reorder
@@ -88,3 +137,39 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 ## Done recently
 - [x] Supabase Auth URL settings confirmed by the owner.
 - [x] Phone controls pass deployed (three-line menus, icon buttons, lock icon, zoom pill, dropdown carets).
+
+- [x] Invite by email sends an email (0048 applied, function v2); join codes need a head of department (0048 + app)
+- [ ] Owner: Supabase Authentication, SMTP settings through Resend (steps given 2026-11-18)
+
+## Email decisions (owner, 2026-11-18)
+- Email is used ONLY for: join requests (and invites, which are how people join), password changes, signing up, call sheets. Every other alert stays inside the app.
+- [x] Backup zip now includes Cast and crew (people, contacts the person may see, department roles, scenes). Built, type-checked; NOT deployed yet. Props, schedule and call sheets are still not in the backup.
+- [ ] Timer: send the email queue every minute and keep the free project awake: `supabase/migrations/0049_email_timer.sql` is written; the approval prompt declined running it through the connector, so the owner either allows it or pastes it in the SQL Editor (replace PASTE_ANON_KEY).
+- [ ] support@lineboard.app (and abuse@, because every email footer already names abuse@lineboard.app): Cloudflare Email Routing, owner does it
+- [x] CALL SHEET EMAILS built 2026-11-18 (see below; migration 0051 and function v3 are LIVE, the app is built but NOT deployed because the approval prompt declined the deploy). Original spec: Sending works per BLOCK. Someone from Direction goes to the block and locks all its call sheets; only then can the block's call sheets be sent. One send emails all the block's sheets as PDFs to EVERY team member of the project, whether or not they are in that block. If any sheet is not locked and a Direction member still sends, show an error first that they can ignore and send anyway. The PDFs show a locked or unlocked icon at the top right of every page. Open questions for the plan: how this relates to today's publish and revisions, whether crew rows without accounts also get it, and the daily email caps (40 per project) which a whole-project call sheet send will exceed.
+- [x] Daily email limits are now settings (migration 0050 APPLIED 2026-11-18): 80 a project, 90 in all per day (Resend free plan is 100 a day and 3,000 a month, shared with sign-in emails). After upgrading Resend run the two lines in the header of `supabase/migrations/0050_email_caps.sql`.
+- [ ] Owner: switch on sign-up confirmation: Supabase, Authentication, Sign In / Providers, Email, turn ON "Confirm email", Save. (The sign-up page already shows "Check your email".) Afterwards test accounts need a real inbox or a Resend test address plus admin confirm; tell me and I adjust the test pattern.
+- [ ] Invite email is sent at once by the app (kickEmail after Make head, in the deployed app); the minute timer (0049) is the safety net. Not yet tested live with a real invite.
+- [x] Email timer RUNNING (owner pasted 0049 2026-11-18): cron job `send-email-queue` every minute, last response 200 `{"sent":0,"failed":0}`. Daily caps set back to 40 a project and 80 in all (`app_settings`).
+- [ ] Deploy the app with the call sheet lock and send (built, type-checked, 151 unit tests, build passes). Then test once on a project that has only the owner and test addresses (`delivered+x@resend.dev`): lock, send, open the email and PDFs, check the padlock.
+- [ ] LATER (owner): upgrade Resend to Pro (about USD 20 a month, 50,000 emails a month) before big call sheet sends; then raise `app_settings.email_cap_project` and `email_cap_total` (see header of 0050).
+- [ ] Call sheet email: PDFs are always A4 (Letter removed). A person with an account who is also on Cast and crew with the same email gets one email only.
+- [ ] Deploy the Breakdown whole-page sheet with the Camera box (DEPLOYED 2026-11-18, migration 0053 applied); then look at it on an iPad (tap a scene, write in every box, Previous and Next, the PDF has a Camera column and Notes last)
+- [ ] Phone: the info bar and quick bar are sticky like the logo bar so they bounce and spring back together at the top (CSS in the phone block of index.css, DEPLOYED 2026-11-18). Owner checks on an iPhone: pull down at the top, scroll a long page, open a page with a crowded quick bar. Tablet and desktop keep the fixed bars.
+- [ ] WAITING for the owner: the Liquid Glass design (his chat New-design-lineboard); then apply to the app
+- [ ] (LIVE since 2026-11-18) Owner reviews the Liquid Glass look (https://liquidglass.lineboard.pages.dev) on iPhone, iPad and desktop, light and dark; list what looks wrong; then deploy to production (say 'deploy')
+
+## New changes requested 2026-11-18 (night), plan given, waiting for the owner's go
+- [ ] Locations: cover picture column in the list (photos per location already exist in the dialog)
+- [ ] Cast and crew: one picture per person (upload in the person dialog, thumbnail in the list, in the backup)
+- [ ] Cast and crew visible to everyone on the project, read only (names, department, role, picture, scenes; phone and email stay private)
+- [ ] New page Files: any file; everyone on the project reads and downloads; heads of department, people with Read, Write on Files, owner and admins add and delete
+- [ ] Mood board: its own page (out of Project bible); table with title, a canvas of notes and images (one or more images per row), scenes and All scenes, owned by Direction
+- [ ] Project bible moves to right after Overview in the navigation
+- [ ] Breakdown: a list of scenes like Shots; tapping a row opens the sheet; remove the wide table
+- [ ] Add dialog scenes: allow picking scenes while adding a location (today only after saving; props, gear and people already allow it)
+- [ ] "All scenes is selected by default in a list": owner to say which list (all defaults are OFF in code and database)
+- [x] 0055 applied and the app deployed 2026-11-18 (77c81b39). Owner to try: Files, Mood board, person pictures, Breakdown list, Locations cover photos.
+- [x] 0056 applied by the owner and verified (2026-11-19). Owner to try the new shot tabs on a real scene.
+- [x] 0057 applied and the app deployed 2026-11-19: no AD flag, Shots visible to every team. Owner to check: a cast member sees Shots read only; Direction edits; Camera with Read, Write can edit any shot.
+- [x] 0058 applied (2026-11-22): Locations has no money. Owner to try Lock location once.

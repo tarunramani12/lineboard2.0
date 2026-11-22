@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode, type InputHTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type InputHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { justDragged } from '../lib/dragGate'
 
@@ -19,6 +19,8 @@ const paths: Record<string, ReactNode> = {
   s_script: <><path d="M7 3h8l4 4v14H7z" /><path d="M10 12h6M10 16h6" /></>,
   s_scenes: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M3 11h18M7 7l-2-4M13 7l-2-4M19 7l-2-4" /></>,
   s_shots: <><rect x="3" y="7" width="13" height="11" rx="2" /><path d="M16 11l5-3v8l-5-3" /></>,
+  s_files: <><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></>,
+  s_moodboard: <><rect x="4" y="4" width="7" height="8" rx="1.5" /><rect x="13" y="4" width="7" height="5" rx="1.5" /><rect x="13" y="11" width="7" height="9" rx="1.5" /><rect x="4" y="14" width="7" height="6" rx="1.5" /></>,
   s_bible: <><path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z" /><path d="M6 18a2 2 0 0 1 2-2h11M10 8h5" /></>,
   s_breakdown: <><path d="M4 7h3M4 12h3M4 17h3M10 7h10M10 12h10M10 17h10" /></>,
   s_cast: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5a5 5 0 0 1 4 5.5" /></>,
@@ -113,7 +115,7 @@ export function SwipeRow({ children, label, canDelete = true, onDelete, onReques
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const start = useState({ x: 0, y: 0, base: 0, mode: '' as '' | 'h' | 'v', moved: false })[0]
+  const start = useState({ x: 0, y: 0, base: 0, cur: 0, mode: '' as '' | 'h' | 'v', moved: false, t: 0, wAcc: 0, wDone: false, wTimer: 0 })[0]
   const open = x <= -SWIPE_W / 2
 
   useEffect(() => {
@@ -125,29 +127,44 @@ export function SwipeRow({ children, label, canDelete = true, onDelete, onReques
   if (!canDelete) return <>{children}</>
 
   const down = (e: React.PointerEvent) => {
-    const hit = (e.target as HTMLElement).closest('button, select, input, textarea, a, label')
+    // A swipe may start on a button or link (the name button covers much of a row); only text fields keep their own drag.
+    const hit = (e.target as HTMLElement).closest('select, input, textarea, .lb-swipe-act')
     if (e.pointerType === 'mouse' || (hit && !hit.hasAttribute('data-swipe'))) return
-    start.x = e.clientX; start.y = e.clientY; start.base = x; start.mode = ''; start.moved = false
+    start.x = e.clientX; start.y = e.clientY; start.base = x; start.cur = x; start.mode = ''; start.moved = false; start.t = Date.now()
   }
   const move = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' || (start.x === 0 && start.y === 0)) return
     const dx = e.clientX - start.x, dy = e.clientY - start.y
     if (!start.mode) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-      start.mode = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+      start.mode = Math.abs(dx) >= Math.abs(dy) * 0.8 ? 'h' : 'v'   // lean towards sideways so a slightly slanted swipe still counts
       if (start.mode === 'h') { setDrag(true); try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* not an active pointer */ } }
     }
     if (start.mode !== 'h') return
     start.moved = true
-    setX(Math.max(-SWIPE_W - 24, Math.min(0, start.base + dx)))
+    start.cur = Math.max(-SWIPE_W - 24, Math.min(0, start.base + dx))
+    setX(start.cur)
   }
   const up = () => {
-    if (start.mode === 'h') { setDrag(false); reveal(x <= -SWIPE_W / 2 ? -SWIPE_W : 0) }
+    if (start.mode === 'h') {
+      // Open when pulled far enough, or when flicked quickly. start.cur is read here, not x, which may be a frame behind.
+      const fast = Date.now() - start.t < 300 && start.cur - start.base < -24
+      const slideBack = Date.now() - start.t < 300 && start.cur - start.base > 24
+      setDrag(false); reveal(!slideBack && (fast || start.cur <= -SWIPE_W / 3) ? -SWIPE_W : 0)
+    }
     start.x = 0; start.y = 0; start.mode = ''
   }
+  // Trackpad: one two-finger swipe sends dozens of events, including a fading tail that can run the other way.
+  // Decide once per gesture (when enough has built up) and ignore the rest until the fingers rest for a moment.
   const wheel = (e: React.WheelEvent) => {
-    if (Math.abs(e.deltaX) < 30 || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return
-    reveal(e.deltaX > 0 ? -SWIPE_W : 0)
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return
+    window.clearTimeout(start.wTimer)
+    start.wTimer = window.setTimeout(() => { start.wAcc = 0; start.wDone = false }, 160)
+    if (start.wDone) return
+    start.wAcc += e.deltaX
+    if (Math.abs(start.wAcc) < 24) return
+    start.wDone = true
+    reveal(start.wAcc > 0 ? -SWIPE_W : 0)
   }
   const swallow = (e: React.MouseEvent) => {
     if (start.moved) { e.stopPropagation(); e.preventDefault(); start.moved = false; return }
@@ -322,30 +339,69 @@ export function useOnline() {
  * Items marked hidden are left out. Choosing one closes the layer first, then runs it.
  */
 export interface MenuItem { label: string; icon?: keyof typeof paths; onClick: () => void; to?: string; hidden?: boolean; disabled?: boolean }
+/**
+ * A dropdown attached to the button that opened it (not a sheet at the bottom of the page). It opens just under the button with a small
+ * tip pointing at it, stays inside the screen, scrolls inside itself when it is long, and closes on a tap outside or Escape.
+ * `align` says which edge of the button it lines up with; `wide` makes it as wide as a scene list needs.
+ */
+export function Dropdown({ anchor, onClose, label, align = 'right', wide, children }: {
+  anchor: HTMLElement | null; onClose: () => void; label: string; align?: 'left' | 'right'; wide?: boolean; children: ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose); closeRef.current = onClose   // the parent re-renders often; the listeners must not restart each time
+  const [style, setStyle] = useState<React.CSSProperties>({ visibility: 'hidden' })
+  useLayoutEffect(() => {
+    const place = () => {
+      if (!anchor) return
+      const r = anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight, gap = 8
+      const width = wide ? Math.min(440, vw - 2 * gap) : Math.min(320, vw - 2 * gap)
+      let left = align === 'right' ? r.right - width : r.left
+      left = Math.max(gap, Math.min(left, vw - width - gap))
+      const top = r.bottom + gap
+      setStyle({ position: 'fixed', top, left, width, ['--dd-max' as string]: `${Math.max(160, vh - top - 16)}px`, ['--tip-x' as string]: `${Math.round(r.left + r.width / 2 - left)}px` })
+    }
+    place()
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [anchor, align, wide])
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (box.current?.contains(t) || anchor?.contains(t)) return
+      closeRef.current()
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { closeRef.current(); anchor?.focus() } }
+    document.addEventListener('pointerdown', down); document.addEventListener('keydown', key)
+    box.current?.querySelector<HTMLElement>('[data-current], button:not(:disabled), a')?.focus({ preventScroll: true })
+    box.current?.querySelector<HTMLElement>('[data-current]')?.scrollIntoView({ block: 'center' })
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
+  }, [anchor])
+  return createPortal(<div ref={box} className="lb-dd" role="menu" aria-label={label} style={style}><div className="lb-dd-in">{children}</div></div>, document.body)
+}
+
 export function PageMenu({ items, label = 'Page actions' }: { items: MenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
   const shown = items.filter((i) => !i.hidden)
   if (!shown.length) return null
   return (
     <>
-      <button type="button" className="lb-btn lb-btn--icon" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="menu" /></button>
+      <button ref={btn} type="button" className="lb-btn lb-btn--icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="menu" /></button>
       {open && (
-        <Dialog title={label} sheet onClose={() => setOpen(false)}>
-          <div className="lb-menulist">
-            {shown.map((i) => i.to
-              ? <a key={i.label} className="lb-menuitem" href={i.to} onClick={(e) => { e.preventDefault(); setOpen(false); i.onClick() }}>{i.icon && <Icon name={i.icon} />}{i.label}</a>
-              : <button key={i.label} type="button" className="lb-menuitem" disabled={i.disabled} onClick={() => { setOpen(false); i.onClick() }}>{i.icon && <Icon name={i.icon} />}{i.label}</button>)}
-          </div>
-        </Dialog>
+        <Dropdown anchor={btn.current} label={label} onClose={() => setOpen(false)}>
+          {shown.map((i) => i.to
+            ? <a key={i.label} role="menuitem" className="lb-dditem" href={i.to} onClick={(e) => { e.preventDefault(); setOpen(false); i.onClick() }}>{i.icon && <Icon name={i.icon} />}{i.label}</a>
+            : <button key={i.label} role="menuitem" type="button" className="lb-dditem" disabled={i.disabled} onClick={() => { setOpen(false); i.onClick() }}>{i.icon && <Icon name={i.icon} />}{i.label}</button>)}
+        </Dropdown>
       )}
     </>
   )
 }
 
 /** A dropdown with ready-made choices and an "Add new" entry, so the list grows with the project. */
-export function Choice({ id, value, onChange, options, disabled, maxLength = 60, noun = 'value' }: {
+export function Choice({ id, value, onChange, options, disabled, maxLength = 60, noun = 'value', addLabel = 'Add new…', emptyLabel = 'Not set' }: {
   id: string; value: string; onChange: (v: string) => void; options: string[]
-  disabled?: boolean; maxLength?: number; noun?: string
+  disabled?: boolean; maxLength?: number; noun?: string; addLabel?: string; emptyLabel?: string
 }) {
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
@@ -368,9 +424,9 @@ export function Choice({ id, value, onChange, options, disabled, maxLength = 60,
   }
   return (
     <select id={id} className="lb-input" value={value} disabled={disabled} onChange={(e) => { if (e.target.value === '__lb_add_new__') setAdding(true); else onChange(e.target.value) }}>
-      <option value="">Not set</option>
+      <option value="">{emptyLabel}</option>
       {list.map((o) => <option key={o} value={o}>{o}</option>)}
-      <option value={'__lb_add_new__'}>Add new…</option>
+      <option value={'__lb_add_new__'}>{addLabel}</option>
     </select>
   )
 }

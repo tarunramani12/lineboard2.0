@@ -6,14 +6,14 @@ import type { ShootDay } from './schedule'
 
 const day = (id: string, date: string, location = ''): ShootDay => ({ id, project_id: 'p', schedule_id: 's', day_date: date, location, notes: '' })
 const scene = (id: string, n: string, heading: string) => ({ id, display_number: n, heading } as unknown as Scene)
-const row = (over: Partial<CrewRow>) => ({ id: Math.random().toString(), kind: 'crew', name: '', role: '', department: '', call_time: '', makeup_time: '', account_id: null, ...over } as CrewRow)
+const row = (over: Partial<CrewRow>) => ({ id: Math.random().toString(), kind: 'crew', name: '', role: '', character: '', department: '', account_id: null, ...over } as CrewRow)
 
 const base = () => buildSnapshot({
   project: 'Film', schedule: 'Block 1', days: [day('d1', '2026-03-02'), day('d2', '2026-03-03')], day: day('d2', '2026-03-03', 'Harbour'),
-  draft: { general_call: '07:00', hospital: 'City', notes: '' },
+  draft: { general_call: '07:00', hospital: 'City', notes: '', call_times: { c1: { call: '08:00', makeup: '07:15' } } },
   scenes: [scene('a', '1', 'INT. KITCHEN - DAY'), scene('b', '2', 'EXT. HARBOUR - NIGHT')],
   sceneInfo: (s) => ({ pages: '1', cast: s.id === 'a' ? ['Anna', 'Bob'] : ['Anna'] }),
-  castRows: [row({ id: 'c1', kind: 'cast', name: 'Maya', role: 'Anna', call_time: '08:00', makeup_time: '07:15' })],
+  castRows: [row({ id: 'c1', kind: 'cast', name: 'Maya', role: 'Actor', character: 'Anna' })],
   crewRows: [row({ id: 'k1', name: 'Sam', role: 'Gaffer', department: 'Lighting and grip' }), row({ id: 'k2', name: 'Lee', role: 'Director', department: 'Direction' }), row({ id: 'k3', kind: 'cast', name: 'Maya' })],
   sceneLabel: (s) => s.display_number ?? '',
 })

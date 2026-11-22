@@ -8,7 +8,7 @@ export interface MyJoinRequest {
 export interface PendingJoinRequest {
   id: string; team_id: string; team_name: string; role: string; created_at: string; name: string; email: string; has_hod: boolean
 }
-export interface CodeLookup { project_name: string; team_id: string; teams: { id: string; name: string }[] }
+export interface CodeLookup { project_name: string; team_id: string; teams: { id: string; name: string; has_head?: boolean }[]; roles?: { team_id: string; name: string }[] }
 
 /** Who will answer a request: the head of the team when there is one, otherwise the admin. */
 export const whoDecides = (r: { has_hod: boolean; team_name: string }) => (r.has_hod ? `the head of ${r.team_name}` : 'the project owner')

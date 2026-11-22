@@ -1,26 +1,23 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
-import { isOwnerOrAdmin, type Bundle, hasEditGrantFor } from './project'
+import { levelFor, type Bundle } from './project'
 import type { Scene, Team } from './types'
 
 export type ShotStatus = 'planned' | 'done' | 'dropped'
 export interface Shot {
   id: string; project_id: string; scene_id: string; team_id: string; position: number; status: ShotStatus
   description: string; size: string; shot_type: string; lens: string; movement: string; action: string
-  cast_needed: string; crew_needed: string; vfx_required: string; sound_required: string; special_effects: string
   silent: boolean; notes: string
   created_by: string | null; updated_by: string | null; created_at: string; updated_at: string
 }
 /** The columns a person edits. Status, ids and the audit columns are not part of the form. */
 export const SHOT_FIELDS = [
-  'description', 'size', 'shot_type', 'lens', 'movement', 'action', 'cast_needed', 'crew_needed',
-  'vfx_required', 'sound_required', 'special_effects', 'silent', 'notes',
+  'description', 'size', 'shot_type', 'lens', 'movement', 'action', 'silent', 'notes',
 ] as const
 export type ShotField = (typeof SHOT_FIELDS)[number]
 export type ShotDraft = Pick<Shot, ShotField>
 export const emptyShot = (): ShotDraft => ({
-  description: '', size: '', shot_type: '', lens: '', movement: '', action: '', cast_needed: '', crew_needed: '',
-  vfx_required: '', sound_required: '', special_effects: '', silent: false, notes: '',
+  description: '', size: '', shot_type: '', lens: '', movement: '', action: '', silent: false, notes: '',
 })
 
 export const SIZES = ['Extreme close-up', 'Close-up', 'Medium close-up', 'Medium shot', 'Medium wide shot', 'Full shot', 'Wide shot', 'Extreme wide shot']
@@ -30,8 +27,7 @@ export const sizeName = (v: string): string => SIZE_SHORT[v.trim().toLowerCase()
 export const SHOT_TYPES = ['Master', 'Single', 'Two-shot', 'Over the shoulder', 'POV', 'Insert', 'Cutaway', 'Establishing']
 export const FIELD_LABEL: Record<ShotField, string> = {
   description: 'Description', size: 'Shot size', shot_type: 'Shot type', lens: 'Lens', movement: 'Movement', action: 'Action',
-  cast_needed: 'Cast needed', crew_needed: 'Crew needed', vfx_required: 'VFX required', sound_required: 'Sound effects required',
-  special_effects: 'Special effects', silent: 'Silent shot', notes: 'Notes',
+  silent: 'Silent shot', notes: 'Notes',
 }
 export const LENSES = ['14mm', '18mm', '24mm', '28mm', '35mm', '50mm', '85mm', '100mm', '135mm', '200mm']
 export const MOVEMENTS = ['Static', 'Pan', 'Tilt', 'Dolly', 'Track', 'Handheld', 'Crane', 'Steadicam', 'Zoom']
@@ -53,29 +49,20 @@ export function useShots(pid: string | undefined, fast = false) {
 
 // ---- Who may do what. The database enforces all of this; these helpers only decide what the screen offers.
 
-function accessLevel(b: Bundle, teamId: string): 'none' | 'view' | 'edit' {
-  return b.access.find((a) => a.team_id === teamId && a.section === 'shots')?.level ?? 'none'
+/** Edit access on Shots: the section's edit level plus head of department or Read, Write. Owner and admins always. Any editor edits any shot. */
+export function canEditShotsFor(b: Bundle, _teamId?: string): boolean {
+  return levelFor(b, 'shots') === 'edit'
 }
-/** Edit access on Shots for this team: the team's edit level, plus HOD or an edit grant. Owner and admins always. */
-export function canEditShotsFor(b: Bundle, teamId: string): boolean {
-  if (isOwnerOrAdmin(b)) return true
-  return b.myLinks.some((l) => l.team_id === teamId && (l.is_hod || l.can_edit) && accessLevel(b, teamId) === 'edit') || hasEditGrantFor(b, 'shots', teamId)
-}
-/** Teams a new shot can belong to: the ones this person edits for. */
+/** The team a new shot is filed under (bookkeeping only; it is never shown): Direction, else one this person edits for. */
 export function teamsIEdit(b: Bundle): Team[] {
-  return b.teams.filter((t) => canEditShotsFor(b, t.id))
+  if (!canEditShotsFor(b)) return []
+  const dir = b.teams.find((t) => t.name === 'Direction' || t.role_tag === 'direction')
+  const mine = b.teams.filter((t) => b.myLinks.some((l) => l.team_id === t.id))
+  return [...(dir ? [dir] : []), ...mine.filter((t) => t.id !== dir?.id), ...b.teams.filter((t) => t.id !== dir?.id && !mine.some((m) => m.id === t.id))]
 }
+/** Marking a shot done or dropped: the same people who edit Shots. */
 export function canChangeStatus(b: Bundle): boolean {
-  if (isOwnerOrAdmin(b)) return true
-  return b.myLinks.some((l) => {
-    const t = b.teams.find((x) => x.id === l.team_id)
-    return t?.is_ad_team && (l.is_hod || l.can_edit) && accessLevel(b, t.id) !== 'none'
-  })
-}
-/** Can this person edit shots as the team with this name (VFX, Sound)? */
-export function canEditShotsAs(b: Bundle, teamName: string): boolean {
-  const t = b.teams.find((x) => x.role_tag === teamName.toLowerCase())
-  return Boolean(t) && canEditShotsFor(b, t!.id)
+  return canEditShotsFor(b)
 }
 
 // ---- Order and numbers

@@ -1,33 +1,31 @@
-import { CATEGORIES, type BItem, type BScene } from './breakdown'
+import { TEXT_COLUMNS, type BScene } from './breakdown'
 import type { CrewContact, CrewRow } from './castcrew'
 import { STATUS_LABEL, formatMoney, type Item, type ItemCost, type ItemKind } from './items'
 import { dayEntries, formatDate, formatRange, headingParts, scenesOnAnyDay, type Placement, type Schedule, type ShootDay, type ShotPlacement } from './schedule'
 import { STATUS_TEXT, shotLabel, sizeName, type Shot } from './shots'
 import { stamp, type Block, type Report, type Paper } from './reportPdf'
-import { AVAIL_LABEL, PERMIT_LABEL, STATUSES, STATUS_LABEL as LOC_STATUS, costTotals, totalsText, type LocationsData } from './locations'
+import { AVAIL_LABEL, STATUSES, STATUS_LABEL as LOC_STATUS, type LocationsData } from './locations'
 import type { Scene, Team } from './types'
 
 const num = (s: Scene, all: Scene[]) => s.display_number ?? String(all.indexOf(s) + 1)
 const meta = (project: string) => `${project}  ·  ${stamp()}`
 
-export function breakdownReport(a: { project: string; size: Paper; scenes: Scene[]; items: BItem[]; forms: Map<string, BScene>; teams: Team[] }): Report {
-  const team = (id: string) => a.teams.find((t) => t.id === id)?.name ?? ''
-  const blocks: Block[] = a.scenes.filter((s) => s.status === 'active').map((s) => {
+export function breakdownReport(a: { project: string; size: Paper; scenes: Scene[]; forms: Map<string, BScene>; locationOf: (sceneId: string) => string[]; castOf: (sceneId: string) => string[] }): Report {
+  const rows = a.scenes.filter((s) => s.status === 'active').map((s) => {
     const f = a.forms.get(s.id)
-    const sub = [f?.location && `Location: ${f.location}`, f?.story_date && `Story date: ${f.story_date}`, f?.synopsis && `Synopsis: ${f.synopsis}`, f?.notes && `Notes: ${f.notes}`].filter(Boolean).join('   ')
-    const rows = CATEGORIES.flatMap((c) => a.items.filter((i) => i.scene_id === s.id && i.category === c.key)
-      .map((i) => [c.label, i.name, i.category === 'equipment' && i.quantity === 0 ? 'Listed' : String(i.quantity), team(i.team_id), i.notes]))
-    return { heading: `${num(s, a.scenes)}  ${s.heading || 'No heading'}`, sub, cols: [{ label: 'Category', w: 18 }, { label: 'Item', w: 30 }, { label: 'Qty', w: 8, align: 'right' as const }, { label: 'Team', w: 17 }, { label: 'Notes', w: 27 }], rows, empty: 'No elements listed for this scene.' }
+    return [num(s, a.scenes), (s.heading || 'No heading'), a.locationOf(s.id).join(', '), a.castOf(s.id).join(', ')].concat(TEXT_COLUMNS.map((c) => f?.[c.key] ?? ''))
   })
-  return { title: 'Breakdown', subtitle: 'One section per scene: the form details and every element with its owning team.', meta: meta(a.project), size: a.size, blocks, footer: `${a.project}, breakdown` }
+  const cols = [{ label: 'Sc', w: 5 }, { label: 'Heading', w: 18 }, { label: 'Location', w: 14 }, { label: 'Cast', w: 14 }, ...TEXT_COLUMNS.map((c) => ({ label: c.label, w: c.wide ? 22 : 11 }))]
+  return { title: 'Breakdown', subtitle: 'One row per scene. Location and cast come from the Locations and Cast and crew lists; the other columns are written by Direction.', meta: meta(a.project), size: a.size, landscape: true,
+    blocks: [{ cols, rows, empty: 'No scenes yet.' }], footer: `${a.project}, breakdown` }
 }
 
-export function castCrewReport(a: { project: string; size: Paper; rows: CrewRow[]; contacts: Map<string, CrewContact>; withContacts: boolean; teams: Team[] }): Report {
-  const team = (id: string) => a.teams.find((t) => t.id === id)?.name ?? ''
+export function castCrewReport(a: { project: string; size: Paper; rows: CrewRow[]; contacts: Map<string, CrewContact>; withContacts: boolean; teams: Team[]; scenes?: Map<string, string[]> }): Report {
   const name = (r: CrewRow) => (r.from_account && !r.account_id && !r.name ? 'Former member' : r.name || (r.kind === 'cast' ? 'Not cast yet' : 'No name'))
   const contact = (r: CrewRow) => { const c = a.contacts.get(r.id); return c ? [c.phone, c.email].filter(Boolean).join('  ') : '' }
-  const cols = (first: string) => [{ label: first, w: 22 }, { label: 'Role', w: 22 }, { label: 'Call', w: 8 }, { label: 'Make-up', w: 9 }, ...(a.withContacts ? [{ label: 'Contact', w: 26 }] : [{ label: 'Managed by', w: 14 }])]
-  const line = (r: CrewRow) => [name(r), r.kind === 'cast' ? `as ${r.role}` : r.role, r.call_time, r.makeup_time, a.withContacts ? contact(r) : team(r.team_id)]
+  const team = (id: string) => a.teams.find((t) => t.id === id)?.name ?? ''
+  const cols = (first: string) => [{ label: first, w: 22 }, { label: 'Role', w: 24 }, { label: 'Scenes', w: 18 }, ...(a.withContacts ? [{ label: 'Contact', w: 26 }] : [{ label: 'Managed by', w: 14 }])]
+  const line = (r: CrewRow) => [name(r), r.kind === 'cast' ? `as ${r.character || r.role}` : r.role, (a.scenes?.get(r.id) ?? []).join(', '), a.withContacts ? contact(r) : team(r.team_id)]
   const cast = a.rows.filter((r) => r.kind === 'cast'), crew = a.rows.filter((r) => r.kind === 'crew')
   const depts = [...new Set(crew.map((r) => r.department || 'Crew'))].sort((x, y) => x.localeCompare(y))
   const blocks: Block[] = [{ heading: 'Cast', cols: cols('Actor'), rows: cast.map(line), empty: 'No cast yet.' },
@@ -37,7 +35,7 @@ export function castCrewReport(a: { project: string; size: Paper; rows: CrewRow[
 
 export function itemsReport(a: { project: string; size: Paper; kind: ItemKind; schedule: Schedule; items: Item[]; costs: Map<string, ItemCost> | null; teams: Team[]; links: Map<string, string[]>; scenes: Scene[] }): Report {
   const team = (id: string) => a.teams.find((t) => t.id === id)?.name ?? ''
-  const title = a.kind === 'prop' ? 'Props' : 'Equipment'
+  const title = a.kind === 'prop' ? 'Props' : 'Gear'
   const showCost = a.costs !== null
   const sceneNums = (id: string) => (a.links.get(id) ?? []).map((sid) => { const s = a.scenes.find((x) => x.id === sid); return s ? num(s, a.scenes) : '' }).filter(Boolean).join(', ')
   const cols = [{ label: 'Item', w: 22 }, { label: 'Qty', w: 6, align: 'right' as const }, { label: 'Category', w: 14 }, { label: 'Status', w: 11 }, { label: 'Supplier', w: 14 }, { label: 'Scenes', w: 10 }, ...(showCost ? [{ label: 'Cost', w: 11, align: 'right' as const }] : [])]
@@ -72,32 +70,39 @@ export function shotsReport(a: { project: string; size: Paper; scenes: Scene[]; 
     return {
       heading: `${num(s, a.scenes)}  ${s.heading || 'No heading'}`,
       cols: [{ label: 'Shot', w: 7 }, { label: 'Size', w: 12 }, { label: 'Description', w: 27 }, { label: 'Lens / move', w: 14 }, { label: 'Flags', w: 9 }, { label: 'Status', w: 9 }],
-      rows: list.map((x, n) => [shotLabel(s, a.scenes.indexOf(s), n + 1), sizeName(x.size), x.description || x.action, [x.lens, x.movement].filter(Boolean).join(', '), [x.vfx_required && 'VFX', x.special_effects && 'SFX', x.silent && 'SILENT'].filter(Boolean).join(' '), STATUS_TEXT[x.status]]),
+      rows: list.map((x, n) => [shotLabel(s, a.scenes.indexOf(s), n + 1), sizeName(x.size), x.description || x.action, [x.lens, x.movement].filter(Boolean).join(', '), [x.silent && 'SILENT'].filter(Boolean).join(' '), STATUS_TEXT[x.status]]),
       empty: 'No shots yet.',
     }
   })
   return { title: 'Shot list', subtitle: `${a.shots.length} shots. Storyboard pictures are in the storyboard PDF.`, meta: meta(a.project), size: a.size, blocks, footer: `${a.project}, shot list` }
 }
 
-/** Locations by status. Contact people only for those who may see them, costs only for the owner, admins and Production. */
-export function locationsReport(a: { project: string; size: Paper; data: LocationsData; scenes: Scene[]; withContacts: boolean; withCosts: boolean }): Report {
+/** Locations by status. Contact people only for those who may see them. */
+export function locationsReport(a: { project: string; size: Paper; data: LocationsData; scenes: Scene[]; withContacts: boolean }): Report {
   const sceneNums = (id: string) => (a.data.scenes.get(id) ?? []).map((l) => { const s = a.scenes.find((x) => x.id === l.scene_id); return s ? num(s, a.scenes) + (l.rank === 'alternate' ? ' (alt)' : '') : '' }).filter(Boolean).join(', ')
   const dates = (id: string) => (a.data.avail.get(id) ?? []).map((v) => `${AVAIL_LABEL[v.kind]} ${v.start_date === v.end_date ? v.start_date : v.start_date + ' to ' + v.end_date}`).join('; ')
   const cols = [
     { label: 'Location', w: 18 }, { label: 'Address and details', w: 28 }, { label: 'Scenes', w: 9 }, { label: 'Dates', w: 14 },
-    ...(a.withContacts ? [{ label: 'Contact', w: 16 }] : []), ...(a.withCosts ? [{ label: 'Cost', w: 12, align: 'right' as const }] : []),
+    ...(a.withContacts ? [{ label: 'Contact', w: 16 }] : []),
   ]
   const row = (id: string) => {
     const l = a.data.locs.find((x) => x.id === id)!
     const c = a.data.contacts.get(id)
-    const detail = [l.address, l.parking && `Parking: ${l.parking}`, l.access_restrictions && `Access: ${l.access_restrictions}`, l.hospital && `Hospital: ${l.hospital}`, l.permit_required && `Permit: ${PERMIT_LABEL[l.permit_status]}${l.permit_no ? ' ' + l.permit_no : ''}`].filter(Boolean).join('\n')
+    const detail = [l.address, l.parking && `Parking: ${l.parking}`, l.access_restrictions && `Access: ${l.access_restrictions}`, l.hospital && `Hospital: ${l.hospital}`, l.permit_required && (l.permit_status === 'approved' ? 'Permit: approved' : 'Permit: needed')].filter(Boolean).join('\n')
     return [l.name + (l.kind ? `\n${l.kind}` : ''), detail, sceneNums(id), dates(id),
-      ...(a.withContacts ? [c ? [c.name, c.phone, c.email].filter(Boolean).join('\n') : ''] : []),
-      ...(a.withCosts ? [totalsText(costTotals(a.data.costs.get(id) ?? []))] : [])]
+      ...(a.withContacts ? [c ? [c.name, c.phone, c.email].filter(Boolean).join('\n') : ''] : [])]
   }
   const blocks: Block[] = STATUSES.map((s) => ({ heading: LOC_STATUS[s], cols, rows: a.data.locs.filter((l) => l.status === s).map((l) => row(l.id)), empty: 'None.' }))
     .filter((b) => b.rows.length > 0)
   if (!blocks.length) blocks.push({ cols, rows: [], empty: 'No locations yet.' })
-  const sub = [a.withContacts ? '' : 'Contact people are not included.', a.withCosts ? '' : 'Costs are not included.'].filter(Boolean).join(' ')
+  const sub = [a.withContacts ? '' : 'Contact people are not included.'].filter(Boolean).join(' ')
   return { title: 'Locations', subtitle: sub || undefined, meta: meta(a.project), size: a.size, blocks, footer: `${a.project}, locations` }
+}
+
+export function propsReport(a: { project: string; size: Paper; props: { id: string; team_id: string; name: string; description: string; quantity: number; all_scenes: boolean }[]; links: Map<string, string[]>; scenes: Scene[]; teams: Team[] }): Report {
+  const sceneNums = (p: { id: string; all_scenes: boolean }) => p.all_scenes ? 'All' : (a.links.get(p.id) ?? []).map((sid) => { const s = a.scenes.find((x) => x.id === sid); return s ? num(s, a.scenes) : '' }).filter(Boolean).join(', ')
+  const cols = [{ label: 'Prop', w: 24 }, { label: 'Qty', w: 6, align: 'right' as const }, { label: 'Description', w: 40 }, { label: 'Scenes', w: 20 }]
+  const rows = [...a.props].sort((x, y) => x.name.localeCompare(y.name)).map((p) => [p.name, String(p.quantity), p.description, sceneNums(p)])
+  const blocks: Block[] = [{ cols, rows, empty: 'No props yet.' }]
+  return { title: 'Props', subtitle: `${a.props.length} ${a.props.length === 1 ? 'prop' : 'props'}.`, meta: meta(a.project), size: a.size, blocks, footer: `${a.project}, props` }
 }

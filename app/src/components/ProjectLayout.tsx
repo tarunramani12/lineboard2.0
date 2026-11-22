@@ -7,8 +7,10 @@ import {
 } from '../lib/project'
 import { SECTIONS, type SectionDef } from '../lib/sections'
 import { usePendingJoinRequests } from '../lib/joinRequests'
-import { useAccessRequests } from '../lib/accessRequests'
+import { useDepartmentRequests } from '../lib/departments'
 import { Banner, EmptyState, Icon, Wordmark, useOnline } from './ui'
+import { HeaderShell, HeaderSlot } from './HeaderShell'
+import { useNavHidden } from '../lib/navPrefs'
 
 export interface Ctx { b: Bundle; pid: string; uid: string; joinPending: number; accessPending: number }
 
@@ -27,10 +29,11 @@ export function navState(b: Bundle, s: SectionDef): { locked: boolean; tag: stri
 }
 
 /** Short names for the phone bar, where each item is narrow. */
-const DOCK_NAME: Record<string, string> = { '': 'Overview', script: 'Script', shots: 'Shots', bible: 'Bible', breakdown: 'Breakdown', cast: 'Cast', locations: 'Locations', props: 'Props', equipment: 'Gear', schedule: 'Schedule', callsheets: 'Call sheets', team: 'Team', export: 'Settings' }
+const DOCK_NAME: Record<string, string> = { '': 'Overview', script: 'Script', shots: 'Shots', bible: 'Bible', breakdown: 'Breakdown', cast: 'Crew', locations: 'Locations', props: 'Props', equipment: 'Gear', schedule: 'Schedule', callsheets: 'Call sheets', team: 'Team', export: 'Settings' }
 
 /** Phone only: one row along the bottom that swipes sideways. The current section scrolls into view. */
 function SectionDock({ b, pid, pending }: { b: Bundle; pid: string; pending: number }) {
+  const { hidden } = useNavHidden(pid, b.me.account_id ?? '')
   const ref = useRef<HTMLElement>(null)
   const loc = useLocation()
   useEffect(() => {
@@ -42,7 +45,7 @@ function SectionDock({ b, pid, pending }: { b: Bundle; pid: string; pending: num
   }, [loc.pathname])
   return (
     <nav className="lb-dock" aria-label="Project sections" ref={ref}>
-      {SECTIONS.filter((s) => !navState(b, s).locked).map((s) => {   // a section the person has no access to is not listed at all
+      {SECTIONS.filter((s) => !navState(b, s).locked && !hidden.has(s.path)).map((s) => {   // a section the person has no access to is not listed at all
         const st = navState(b, s)
         return (
           <NavLink key={s.path} to={`/p/${pid}${s.path ? '/' + s.path : ''}`} end={s.path === ''} title={s.label}
@@ -60,6 +63,7 @@ function SectionDock({ b, pid, pending }: { b: Bundle; pid: string; pending: num
 }
 
 function SectionNav({ b, pid, pending, onGo, hidden, onToggle }: { b: Bundle; pid: string; pending: number; onGo?: () => void; hidden?: boolean; onToggle?: () => void }) {
+  const { hidden: hiddenPages } = useNavHidden(pid, b.me.account_id ?? '')
   return (
     <nav className="lb-nav" id="lb-sections" aria-label="Project sections">
       <div className="lb-navhead">
@@ -71,7 +75,7 @@ function SectionNav({ b, pid, pending, onGo, hidden, onToggle }: { b: Bundle; pi
         )}
         <div className="lb-label">{myTeamNames(b)} · {roleLabel(b)}</div>
       </div>
-      {SECTIONS.filter((s) => !navState(b, s).locked).map((s) => {   // a section the person has no access to is not listed at all
+      {SECTIONS.filter((s) => !navState(b, s).locked && !hiddenPages.has(s.path)).map((s) => {   // a section the person has no access to is not listed at all
         const st = navState(b, s)
         return (
           <NavLink key={s.path} to={`/p/${pid}${s.path ? '/' + s.path : ''}`} end={s.path === ''} onClick={onGo} title={s.label}
@@ -123,10 +127,9 @@ export default function ProjectLayout() {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   })
-  const loc = useLocation()
   const canDecide = q.data ? isOwnerOrAdmin(q.data) || hodTeamIds(q.data).length > 0 : false
   const joinPending = usePendingJoinRequests(pid, canDecide).data?.length ?? 0
-  const accessPending = (useAccessRequests(pid, canDecide).data ?? []).filter((r) => r.status === 'pending' && r.member_id !== q.data?.me.id).length
+  const accessPending = (useDepartmentRequests(pid, canDecide).data ?? []).filter((r) => r.member_id !== q.data?.me.id).length
   const pending = joinPending + accessPending   // everything waiting for this person to decide
 
   if (q.isLoading) return <main className="lb-account"><p className="lb-caption">Loading project</p></main>
@@ -140,13 +143,11 @@ export default function ProjectLayout() {
     )
   }
   const b = q.data
-  const base = `/p/${pid}`
-  const seg = loc.pathname.replace(base, '').replace(/^\//, '')
-  const current = SECTIONS.find((s) => s.path === seg) ?? SECTIONS[0]
   const ctx: Ctx = { b, pid: pid!, uid: user!.id, joinPending, accessPending }
 
   return (
     <>
+      <HeaderShell>
       <header className="lb-topbar">
         <span className="lb-stripes" aria-hidden="true" />
         <Link to="/" className="lb-topback lb-phone-only" aria-label="All projects"><Icon name="chev" /></Link>
@@ -155,13 +156,14 @@ export default function ProjectLayout() {
         </div>
         <div className="lb-grow">
           <div className="lb-body-strong" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.project.name}</div>
-          <div className="lb-crumb">{current.label} · {myTeamNames(b)} · {roleLabel(b)}</div>
         </div>
 
         <Link to="/" className="lb-btn lb-btn--sm lb-phone-hide">Projects</Link>
         <Link to="/settings" className="lb-btn lb-btn--sm lb-phone-hide">Account</Link>
         <Link to="/settings" className="lb-avatar lb-phone-only" aria-label="Account">{(user?.email ?? '?').charAt(0).toUpperCase()}</Link>
       </header>
+      </HeaderShell>
+      <HeaderSlot />
       {!online && <Banner kind="quiet" lead="Offline">Read-only. Changes need a connection.</Banner>}
       <div className={'lb-layout' + (sideHidden ? ' is-side-hidden' : '')}>
         <aside className="lb-side"><SectionNav b={b} pid={pid!} pending={pending} hidden={sideHidden} onToggle={toggleSide} /></aside>

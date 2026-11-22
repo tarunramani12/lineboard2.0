@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
-import { hasEditGrantFor, isOwnerOrAdmin, type Bundle } from './project'
+import { isOwnerOrAdmin, type Bundle } from './project'
 
 export const MOOD_BUCKET = 'moodboard'
 
@@ -102,5 +102,5 @@ export function canEditBibleArea(b: Bundle, area: BibleArea): boolean {
   const team = bibleOwnerTeam(b, area)
   if (!team) return false
   const level = b.access.find((a) => a.team_id === team && a.section === 'bible')?.level
-  return (level === 'edit' && b.myLinks.some((l) => l.team_id === team && (l.is_hod || l.can_edit))) || hasEditGrantFor(b, 'bible', team)
+  return (level === 'edit' && b.myLinks.some((l) => l.team_id === team && (l.is_hod || l.can_edit)))
 }

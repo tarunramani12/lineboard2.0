@@ -11,11 +11,14 @@ import type { Project } from '../lib/types'
 import { isOwner, isOwnerOrAdmin, levelFor } from '../lib/project'
 import { SECTIONS } from '../lib/sections'
 import { removeFolder } from '../lib/storyboard'
-import { RequestAccessCard } from '../components/AccessRequests'
+import { DepartmentsCard } from '../components/AccessRequests'
 import { removeMoodFolder } from '../lib/bible'
+import { removeFilesFolder } from '../lib/files'
+import { removePeopleFolder } from '../lib/castcrew'
 import { removeLocationFolder } from '../lib/locations'
 import { supabase } from '../lib/supabase'
 import { PageHeader } from '../components/PageHeader'
+import { ALWAYS_SHOWN, useNavHidden } from '../lib/navPrefs'
 
 /** A section that exists in the navigation but is built in a later step. */
 export function SectionPage() {
@@ -71,6 +74,8 @@ export function ExportSettings() {
       await removeFolder(pid).catch(() => undefined)   // the storyboard pictures go with the project
       await removeMoodFolder(pid).catch(() => undefined)   // and the moodboard pictures
       await removeLocationFolder(pid).catch(() => undefined)   // and the location photos
+      await removeFilesFolder(pid).catch(() => undefined)   // and the files
+      await removePeopleFolder(pid).catch(() => undefined)   // and the people's pictures
       const { error } = await supabase.from('projects').delete().eq('id', pid)
       if (error) throw error
       return true
@@ -113,12 +118,13 @@ export function ExportSettings() {
         ) : null}
       </section>
       {isOwnerOrAdmin(b) && <MailSettings pid={pid} project={b.project} owner={isOwner(b)} />}
-      <RequestAccessCard b={b} pid={pid} />
+      <DepartmentsCard b={b} pid={pid} />
+      <NavigationCard b={b} pid={pid} />
       <section className="lb-card lb-stack" aria-label="PDFs and files">
         <h2 className="lb-heading">PDFs for each department</h2>
-        <p className="lb-caption lb-phone-hide">Each department downloads its own file from its own page, with the paper size you choose. You only see the pages you have access to. A lock means your team cannot open that page.</p>
+        <p className="lb-caption lb-phone-hide">Only people with Read, Write download files, and only the breakdown sheets and their own department's pages, from the page itself. Everyone who can open the call sheets can download them. You only see the pages you have access to. A lock means your team cannot open that page.</p>
         <ul className="lb-unlist">
-          {([['script', 'Script (screenplay layout, scene numbers)', 'script', 'script'], ['shots', 'Shots (shot list and storyboard)', 'shots', 'shots'], ['bible', 'Project bible', 'bible', 'bible'], ['breakdown', 'Breakdown', 'breakdown', 'breakdown'], ['cast', 'Cast and crew', 'cast', 'cast_crew'], ['locations', 'Locations', 'locations', 'locations'], ['props', 'Props, one per schedule', 'props', 'props'], ['equipment', 'Equipment, one per schedule', 'equipment', 'equipment'], ['schedule', 'Schedule', 'schedule', 'schedule'], ['callsheets', 'Call sheets, one per shoot day', 'callsheets', 'call_sheets']] as const).map(([path, label, , key]) => {
+          {([['script', 'Script (screenplay layout, scene numbers)', 'script', 'script'], ['shots', 'Shots (shot list and storyboard)', 'shots', 'shots'], ['bible', 'Project bible', 'bible', 'bible'], ['breakdown', 'Breakdown', 'breakdown', 'breakdown'], ['cast', 'Cast and crew', 'cast', 'cast_crew'], ['locations', 'Locations', 'locations', 'locations'], ['props', 'Props, one per schedule', 'props', 'props'], ['equipment', 'Gear, one per schedule', 'equipment', 'equipment'], ['schedule', 'Schedule', 'schedule', 'schedule'], ['callsheets', 'Call sheets, one per shoot day', 'callsheets', 'call_sheets']] as const).map(([path, label, , key]) => {
             const open = levelFor(b, key) !== 'none'
             return (
               <li key={path} className={open ? 'is-click' : undefined} style={{ justifyContent: 'space-between', minHeight: 44 }} {...(open ? rowOpen(() => nav(`/p/${pid}/${path}`)) : {})}>
@@ -250,6 +256,40 @@ function MailSettings({ pid, project, owner }: { pid: string; project: Project; 
         </ul>
       )}
       <p className="lb-caption">Free plan limit: 40 emails a day for this project. Anything over waits until the next day.</p>
+    </section>
+  )
+}
+
+/** Which pages show in the navigation bar on this device: a tick box for every page the person may open. Export and settings stays. */
+function NavigationCard({ b, pid }: { b: Ctx['b']; pid: string }) {
+  const { hidden, set, showAll } = useNavHidden(pid, b.me.account_id ?? '')
+  const pages = SECTIONS.filter((s) => s.path !== ALWAYS_SHOWN && !navState(b, s).locked)
+  const fixed = SECTIONS.find((s) => s.path === ALWAYS_SHOWN)
+  return (
+    <section className="lb-card lb-stack" aria-label="Navigation">
+      <h2 className="lb-heading">Navigation</h2>
+      <p className="lb-caption">Tick the pages you want in the navigation bar on this device. You only see the pages you may open. A page you leave out is still there: open it from a link or the address.</p>
+      <ul className="lb-unlist">
+        {pages.map((s) => (
+          <li key={s.path || 'overview'} style={{ minHeight: 44 }}>
+            <label className="lb-radio" style={{ alignItems: 'center', width: '100%' }}>
+              <input type="checkbox" checked={!hidden.has(s.path)} onChange={(e) => set(s.path, e.target.checked)} />
+              <span className="lb-navico" aria-hidden="true"><Icon name={s.icon as never} /></span>
+              <span>{s.label}</span>
+            </label>
+          </li>
+        ))}
+        {fixed && (
+          <li style={{ minHeight: 44 }}>
+            <label className="lb-radio" style={{ alignItems: 'center', width: '100%' }}>
+              <input type="checkbox" checked disabled />
+              <span className="lb-navico" aria-hidden="true"><Icon name="lock" /></span>
+              <span>{fixed.label} <span className="lb-caption">always shown</span></span>
+            </label>
+          </li>
+        )}
+      </ul>
+      <div><button type="button" className="lb-btn lb-btn--sm" disabled={hidden.size === 0} onClick={showAll}>Show all pages</button></div>
     </section>
   )
 }

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { Ctx } from './ProjectLayout'
-import { Choice, ListPicker } from './ui'
-import { useCastCrew } from '../lib/castcrew'
+import { Choice } from './ui'
 import { friendlyError } from '../lib/errors'
 import {
-  FIELD_LABEL, LENSES, MOVEMENTS, SHOT_FIELDS, SHOT_TYPES, SIZES, STATUS_TEXT, canChangeStatus, canEditShotsAs, canEditShotsFor, emptyShot, sizeName,
+  FIELD_LABEL, LENSES, MOVEMENTS, SHOT_FIELDS, SHOT_TYPES, SIZES, STATUS_TEXT, canChangeStatus, canEditShotsFor, emptyShot, sizeName,
   shotLabel, slotAfter, teamsIEdit, useShots, type Shot, type ShotDraft, type ShotField, type ShotStatus,
 } from '../lib/shots'
 import { removeFolder } from '../lib/storyboard'
@@ -27,15 +26,12 @@ export interface ShotFormProps {
 export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClose, onSaved, openShot }: ShotFormProps) {
   const { b, pid } = useOutletContext<Ctx>()
   const [shot, setShot] = useState(() => (shot0 ? { ...shot0, size: sizeName(shot0.size) } : shot0))   // the version my changes are measured against; replaced when I merge
-  const crewList = useCastCrew(pid, false).data?.rows ?? []
-  const castOptions = [...new Map(crewList.filter((r) => r.kind === 'cast' && r.role).map((r) => [r.role.toLowerCase(), { value: r.role, label: r.name ? `${r.role} (${r.name})` : r.role }])).values()].sort((a, z) => a.label.localeCompare(z.label))
-  const crewOptions = [...new Map(crewList.filter((r) => r.kind === 'crew' && (r.role || r.name)).map((r) => { const v = r.role || r.name; return [v.toLowerCase(), { value: v, label: r.role && r.name ? `${r.role} (${r.name})` : v }] })).values()].sort((a, z) => a.label.localeCompare(z.label))
   const mine = teamsIEdit(b)
   const allShots = useShots(pid).data
   const opts = (f: 'size' | 'shot_type' | 'lens' | 'movement', defaults: string[]) =>
     [...defaults, ...[...new Set((allShots ?? []).map((x) => (f === 'size' ? sizeName(x[f]) : x[f])).filter((v) => v && !defaults.includes(v)))].sort()]
   const [draft, setDraft] = useState<ShotDraft>(() => (shot ? Object.fromEntries(SHOT_FIELDS.map((f) => [f, shot[f]])) as ShotDraft : emptyShot()))
-  const [teamId, setTeamId] = useState(shot?.team_id ?? mine[0]?.id ?? '')
+  const [teamId] = useState(shot?.team_id ?? mine[0]?.id ?? '')   // the team is set automatically: Direction for the owner and admins, else the person's own department
   const [status, setStatus] = useState<ShotStatus>(shot?.status ?? 'planned')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,12 +39,8 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const ownerEd = shot ? canEditShotsFor(b, shot.team_id) : mine.length > 0
-  const vfxEd = ownerEd || canEditShotsAs(b, 'VFX')
-  const soundEd = ownerEd || canEditShotsAs(b, 'Sound')
   const statusEd = canChangeStatus(b)
   const nameOf = (uid: string | null) => b.people.find((p) => p.account_id === uid)?.name ?? 'Someone'
-  const teamName = (id: string) => b.teams.find((t) => t.id === id)?.name ?? 'No team'
-  const owningTeam = shot ? teamName(shot.team_id) : teamName(teamId)
   const index = shot ? inScene.findIndex((s) => s.id === shot.id) : -1
   const label = shot ? shotLabel(scene, sceneIndex, index + 1) : shotLabel(scene, sceneIndex, inScene.length + 1)
   const changed: Partial<ShotDraft> = {}
@@ -97,7 +89,6 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
       if (!mineChanged) (next as Record<string, unknown>)[f] = l[f]
       else if (theirsChanged && draft[f] !== l[f]) clash.push(f)
     }
-    if (!teamChanged) setTeamId(l.team_id)
     if (!statusChanged) setStatus(l.status)
     const who = nameOf(l.updated_by)
     if (clash.length === 0) {
@@ -159,8 +150,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
             {shot && <button className="lb-btn lb-btn--sm" disabled={!next || dirty} onClick={() => next && openShot(next.id)} aria-label="Next shot">Next <span aria-hidden="true">→</span></button>}
           </span>
         </div>
-        <p className="lb-caption">{scene.heading || 'No heading yet'} · owned by {owningTeam}
-          {!ownerEd && shot ? ` · you cannot change this shot${vfxEd || soundEd ? ', only the fields of your team' : ''}` : ''}</p>
+        <p className="lb-caption">{scene.heading || 'No heading yet'}{!ownerEd && shot ? ' · read only: you cannot change this shot' : ''}</p>
 
         {field('sh-desc', 'Description', <input id="sh-desc" className="lb-input" value={draft.description} maxLength={500} disabled={ro(ownerEd)} onChange={(e) => set('description', e.target.value)} placeholder="Wide of the kitchen, Anna at the sink" />)}
         <div className="lb-shotgrid">
@@ -170,27 +160,10 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           {field('sh-move', 'Movement', <Choice id="sh-move" noun="movement" value={draft.movement} options={opts('movement', MOVEMENTS)} disabled={ro(ownerEd)} onChange={(v) => set('movement', v)} />)}
         </div>
         {field('sh-action', 'Action', <textarea id="sh-action" className="lb-input lb-textarea" rows={3} value={draft.action} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('action', e.target.value)} />)}
-        <div className="lb-shotgrid">
-          {field('sh-cast', 'Cast needed', <ListPicker id="sh-cast" noun="character" value={draft.cast_needed} options={castOptions} disabled={ro(ownerEd)} onChange={(v) => set('cast_needed', v)} />, castOptions.length ? 'From Cast and crew.' : 'Add cast in Cast and crew to choose from a list.')}
-          {field('sh-crew', 'Crew needed', <ListPicker id="sh-crew" noun="role" value={draft.crew_needed} options={crewOptions} disabled={ro(ownerEd)} onChange={(v) => set('crew_needed', v)} />, crewOptions.length ? 'From Cast and crew.' : 'Add crew in Cast and crew to choose from a list.')}
-        </div>
-        <div className="lb-shotgrid">
-          {field('sh-vfx', 'VFX required', <textarea id="sh-vfx" className="lb-input lb-textarea" rows={2} value={draft.vfx_required} maxLength={1000} disabled={ro(vfxEd)} onChange={(e) => set('vfx_required', e.target.value)} />, ownerEd ? 'The VFX team can also fill this in.' : undefined)}
-          {field('sh-sound', 'Sound effects required', <textarea id="sh-sound" className="lb-input lb-textarea" rows={2} value={draft.sound_required} maxLength={1000} disabled={ro(soundEd)} onChange={(e) => set('sound_required', e.target.value)} />, ownerEd ? 'The Sound team can also fill this in.' : undefined)}
-        </div>
-        {field('sh-fx', 'Special effects', <textarea id="sh-fx" className="lb-input lb-textarea" rows={2} value={draft.special_effects} maxLength={1000} disabled={ro(ownerEd)} onChange={(e) => set('special_effects', e.target.value)} />)}
         <label className="lb-radio"><input type="checkbox" checked={draft.silent} disabled={ro(ownerEd)} onChange={(e) => set('silent', e.target.checked)} /><span>Silent shot (no sound recorded)</span></label>
         {field('sh-notes', 'Notes', <textarea id="sh-notes" className="lb-input lb-textarea" rows={2} value={draft.notes} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('notes', e.target.value)} />)}
 
         <div className="lb-shotgrid">
-          <div className="lb-field">
-            <span className="lb-label">Owning team</span>
-            {shot && !ownerEd ? <span className="lb-input lb-input--ro">{owningTeam}</span> : (
-              <select className="lb-input" aria-label="Owning team" value={teamId} disabled={busy || (shot ? mine.length < 2 : mine.length < 2)} onChange={(e) => setTeamId(e.target.value)}>
-                {(shot && !mine.some((t) => t.id === shot.team_id) ? [b.teams.find((t) => t.id === shot.team_id)!, ...mine] : mine).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            )}
-          </div>
           <div className="lb-field">
             <span className="lb-label">Status</span>
             <div className="lb-seg" role="group" aria-label="Status">
@@ -227,7 +200,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           </span>
           <span className="lb-row">
             <button className="lb-btn" onClick={onClose}>Close</button>
-            <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(merge) || !dirty || (!shot && !ownerEd) || (shot ? !(ownerEd || vfxEd || soundEd || statusEd) : false)} onClick={save}>{busy ? 'Saving' : shot ? 'Save shot' : 'Add shot'}</button>
+            <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(merge) || !dirty || (!shot && !ownerEd) || (shot ? !(ownerEd || statusEd) : false)} onClick={save}>{busy ? 'Saving' : shot ? 'Save shot' : 'Add shot'}</button>
           </span>
         </div>
     </>

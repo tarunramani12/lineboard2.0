@@ -1,37 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Banner, Dialog, EmptyState, Icon, Permission, SceneChip, useAction } from '../components/ui'
+import { Badge, Banner, Dialog, EmptyState, Icon, useAction } from '../components/ui'
 import { SceneNav } from '../components/SceneNav'
 import { Mark, SceneFind, useSceneFind } from '../components/SceneFind'
 import { matchScene, sceneText } from '../lib/sceneSearch'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
+import { ScriptEditor } from '../components/ScriptEditor'
 import { useMedia } from '../components/ProjectLayout'
 import { removeFolder } from '../lib/storyboard'
-import { ELEMENT_LABELS, LINES_PER_PAGE, estimateLines, looksLikeHeading, parseFountain, toFountain, type Element } from '../lib/fountain'
+import { LINES_PER_PAGE, estimateLines, type Element } from '../lib/fountain'
 import { buildPdf, layoutScript, toFdx, toFountainFile, type ExportScene } from '../lib/exportScript'
 import { friendlyError } from '../lib/errors'
 import { isOwner, isOwnerOrAdmin, levelFor, useScenes } from '../lib/project'
 import {
-  acquireLock, canReadScene, placeAfter, releaseLock, revisionColour, revisionLabel, saveSceneText,
+  acquireLock, canReadScene, revisionColour, revisionLabel,
   useMyScriptAccess, useSceneLocks, useSceneTexts, type SceneText,
 } from '../lib/script'
 import { SECTIONS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
 import { useScriptZoom, ZOOM_STEPS } from '../lib/zoom'
+import { ScriptDetails } from '../components/ScriptDetails'
+import { canEditBreakdown } from '../lib/breakdown'
 import { canEditBibleArea, useBibleFormat } from '../lib/bible'
 import type { Scene } from '../lib/types'
 import type { CSSProperties } from 'react'
 
-class UserMessage extends Error {}
 function pagesText(lines: number): string {
   const n = Math.max(0.1, lines / LINES_PER_PAGE)
   return n < 1 ? 'less than a page' : n < 1.5 ? 'a page' : `${Math.round(n)} pages`
 }
 const aboutPages = (lines: number) => { const t = pagesText(lines); return t.startsWith('less') ? t.replace(/^l/, 'L') : `About ${t}` }
-/** Holds on scenes are given back a moment after an editor closes, so a quick remount does not lose them. */
-const pendingRelease = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Lines changed after the lock carry a revision mark: a coloured bar and an asterisk in the margin. */
 function markProps(e: Element): { 'data-rev'?: number; style?: CSSProperties; title?: string } {
@@ -63,175 +64,6 @@ function Screenplay({ elements, query = '' }: { elements: Element[]; query?: str
   return <div className="lb-sp">{blocks.map((b) => <div key={b.key}>{b.node}</div>)}</div>
 }
 
-interface EditorProps {
-  scene: Scene | null            // null = a new scene
-  after: string | null           // for a new scene: the scene it follows (null = at the end)
-  scenes: Scene[]
-  locked: boolean
-  revisionNo: number
-  pid: string
-  initial: SceneText | undefined
-  onDone: (changed: boolean) => void
-}
-
-export function SceneEditor({ scene, after, scenes, locked, revisionNo, pid, initial, onDone }: EditorProps) {
-  const [heading, setHeading] = useState(scene?.heading ?? '')
-  const startBody = useMemo(() => toFountain(initial?.elements ?? []), [initial])
-  const [body, setBody] = useState(startBody)
-  const [rev, setRev] = useState(initial?.rev ?? 0)
-  const [error, setError] = useState<string | null>(null)
-  const [lost, setLost] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const qcEditor = useQueryClient()
-  const [numberText, setNumberText] = useState(scene?.display_number ?? '')
-  async function changeNumber() {
-    if (!scene || !numberText.trim() || numberText.trim() === scene.display_number) return
-    setBusy(true); setError(null)
-    const { error: e } = await supabase.from('scenes').update({ display_number: numberText.trim() }).eq('id', scene.id)
-    setBusy(false)
-    if (e) setError(friendlyError(e)); else void qcEditor.invalidateQueries({ queryKey: ['scenes', pid] })
-  }
-  const sceneId = scene?.id
-  const dirty = body !== startBody || heading !== (scene?.heading ?? '') || (!scene && (body !== '' || heading !== ''))
-
-  // Keep the hold on the scene alive while this editor is open, and let go when it closes.
-  useEffect(() => {
-    if (!sceneId) return
-    const p = pendingRelease.get(sceneId)
-    if (p) { clearTimeout(p); pendingRelease.delete(sceneId) }
-    const t = setInterval(async () => {
-      try { const r = await acquireLock(sceneId); setLost(!r.mine) } catch { setLost(true) }
-    }, 45_000)
-    return () => {
-      clearInterval(t)
-      pendingRelease.set(sceneId, setTimeout(() => { pendingRelease.delete(sceneId); void releaseLock(sceneId) }, 400))
-    }
-  }, [sceneId])
-
-  const elements = useMemo(() => parseFountain(body), [body])
-  const extraHeading = body.split('\n').some((l) => looksLikeHeading(l))
-  const lines = estimateLines(heading, elements)
-  const taRef = useRef<HTMLTextAreaElement>(null)
-
-  async function retake() {
-    if (!sceneId) return
-    try { const r = await acquireLock(sceneId); setLost(!r.mine); if (r.mine) setError(null) } catch (e) { setError(friendlyError(e)) }
-  }
-  async function loadLatest() {
-    if (!sceneId) return
-    const [t, s] = await Promise.all([
-      supabase.from('scene_text').select('elements, rev').eq('scene_id', sceneId).maybeSingle(),
-      supabase.from('scenes').select('heading').eq('id', sceneId).single(),
-    ])
-    setBody(toFountain((t.data?.elements as Element[]) ?? [])); setRev(t.data?.rev ?? 0)
-    if (s.data) setHeading(s.data.heading)
-    setError(null)
-  }
-  async function save() {
-    setBusy(true); setError(null)
-    try {
-      const h = heading.trim().toUpperCase()
-      let id = sceneId
-      let expected = rev
-      if (!id) {
-        const place = placeAfter(scenes, after)
-        if (place.renumber) {
-          await Promise.all(scenes.map((s, i) => supabase.from('scenes').update({ sort_order: (i + 1) * 10 }).eq('id', s.id)))
-        }
-        const sort = place.renumber ? (scenes.findIndex((s) => s.id === after) + 1) * 10 + 5 : place.sort_order
-        // No number is sent: the database leaves it blank before the lock and gives it one after.
-        const ins = await supabase.from('scenes').insert({ project_id: pid, heading: h, sort_order: sort }).select('id').single()
-        if (ins.error) throw ins.error
-        id = ins.data.id as string
-        expected = 0
-        const r = await acquireLock(id)
-        if (!r.mine) throw new Error('lock_lost')
-      }
-      await saveSceneText(id, h, elements, expected)
-      if (!sceneId) await releaseLock(id)
-      onDone(true)
-    } catch (e) {
-      if (/lock_lost/.test(String((e as { message?: string })?.message))) setLost(true)
-      setError(e instanceof UserMessage ? e.message : friendlyError(e))
-    } finally { setBusy(false) }
-  }
-  function cancel() {
-    if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
-    onDone(false)
-  }
-
-  return (
-    <section className="lb-card lb-editor" aria-label={scene ? `Editing scene ${scene.display_number ?? 'without a number'}` : 'New scene'}>
-      <div className="lb-editor-head">
-        <Permission level="edit" />
-        <span className="lb-caption">
-          {scene ? 'You are the only one who can change this scene until you save or cancel. Others see that you are writing.' : 'A new scene.'}
-          {' '}{locked
-            ? `The script is locked, so what you save is marked in the ${revisionLabel(revisionNo)} revision${scene ? '' : ', and the scene gets its number now (a letter between two scenes, or the next whole number at the end)'}.`
-            : 'The script is not locked yet, so scenes have no numbers.'}
-        </span>
-      </div>
-      <div className="lb-editor-fields">
-        {scene && (
-          <div className="lb-field" style={{ flex: '0 0 auto' }}>
-            <span className="lb-label">Scene</span>
-            <SceneChip n={scene.display_number} position={scenes.findIndex((x) => x.id === scene.id) + 1} />
-          </div>
-        )}
-        {scene && scene.display_number !== null && !locked && (
-          <div className="lb-field" style={{ flex: '0 1 220px' }}>
-            <label htmlFor="sc-number">Scene number</label>
-            <span className="lb-row" style={{ flexWrap: 'nowrap' }}>
-              <input id="sc-number" className="lb-input" value={numberText} onChange={(e) => setNumberText(e.target.value)} style={{ minWidth: 0 }} />
-              <button type="button" className="lb-btn" disabled={busy || !numberText.trim() || numberText.trim() === scene.display_number} onClick={() => void changeNumber()}>Change</button>
-            </span>
-            <span className="lb-caption">You can fix a number by hand while the script is unlocked.</span>
-          </div>
-        )}
-        <div className="lb-field" style={{ flex: 1, minWidth: 220 }}>
-          <label htmlFor="sc-heading">Scene heading</label>
-          <input id="sc-heading" className="lb-input lb-script-input" value={heading} placeholder="INT. KITCHEN - DAY" onChange={(e) => setHeading(e.target.value)} />
-        </div>
-      </div>
-      <div className="lb-editor-split">
-        <div className="lb-field">
-          <label htmlFor="sc-body">Scene text</label>
-          <textarea id="sc-body" ref={taRef} className="lb-input lb-script-input lb-textarea" value={body} spellCheck
-            rows={Math.max(12, body.split('\n').length + 2)} onChange={(e) => setBody(e.target.value)}
-            placeholder={'Write action as plain paragraphs.\n\nANNA\n(quietly)\nNot yet.\n\nCUT TO:'} />
-          <span className="lb-caption">Fountain: a blank line starts a new block. A line in capitals with text under it is a character. Start a line with ! to force action, @ to force a character, or &gt; for a transition.</span>
-        </div>
-        <div className="lb-field">
-          <span className="lb-label">How it reads</span>
-          <div className="lb-preview">
-            {heading.trim() && <p className="lb-sp-h">{heading.trim().toUpperCase()}</p>}
-            {elements.length ? <Screenplay elements={elements} /> : <p className="lb-caption">Nothing yet.</p>}
-          </div>
-        </div>
-      </div>
-      <div className="lb-row lb-caption">
-        {(['action', 'character', 'dialogue', 'parenthetical', 'transition'] as const).map((k) => {
-          const n = elements.filter((e) => e.kind === k).length
-          return n ? <span key={k}>{n} {ELEMENT_LABELS[k].toLowerCase()}</span> : null
-        })}
-        <span>{aboutPages(lines)}</span>
-      </div>
-      {extraHeading && <Banner lead="Another scene heading?">A scene is written on its own. Save this one, then use Write a scene after this one for the next.</Banner>}
-      {lost && <Banner kind="alert" lead="You lost this scene" action={<button className="lb-btn lb-btn--sm" onClick={retake}>Take it back</button>}>Your hold ran out or someone else took it. Your text is still here.</Banner>}
-      {error && (
-        <p className="lb-error" role="alert">{error}{' '}
-          {/another scene|saved this scene/i.test(error) && <button type="button" className="lb-btn lb-btn--sm" onClick={loadLatest}>Load the latest version</button>}
-        </p>
-      )}
-      <div className="lb-actions">
-        <button className="lb-btn" onClick={cancel} disabled={busy}>{confirmDiscard ? 'Discard changes' : 'Cancel'}</button>
-        <button className="lb-btn lb-btn--primary" onClick={save} disabled={busy || lost || (!scene && !heading.trim())}>{busy ? 'Saving' : 'Save scene'}</button>
-      </div>
-    </section>
-  )
-}
-
 export default function Script() {
   const { b, pid } = useOutletContext<Ctx>()
   const qc = useQueryClient()
@@ -254,6 +86,7 @@ export default function Script() {
   const [zoomOpen, setZoomOpen] = useState(false)
   const bibleQ = useBibleFormat(pid, true)   // the target runtime lives in the Project bible; people who cannot read it simply get nothing back
   const [runtimeDlg, setRuntimeDlg] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [runtimeDraft, setRuntimeDraft] = useState('')
   const runtimeAct = useAction()
   const runtime = bibleQ.data?.runtime_target ?? ''
@@ -356,11 +189,12 @@ export default function Script() {
   const phone = useMedia('(max-width: 639px)')
   const navAct = useAction()
   const [lockDialog, setLockDialog] = useState(false)
-  const canWrite = canEdit && !writing
+  const canWrite = canEdit && !writing && !editing
   const menuItems = [
     { label: 'Write a scene', icon: 'plus' as const, hidden: !canWrite, onClick: () => startWriting(null) },
     { label: scenes.length ? 'Import a new draft' : 'Import a script', icon: 'download' as const, hidden: !isOwner(b) || Boolean(writing), onClick: () => navigate('import') },
-    { label: 'Download the script', icon: 'download' as const, hidden: !(active.length > 0), onClick: () => { setExportError(null); setExportOpen(true) } },
+    { label: 'Download the script', icon: 'download' as const, hidden: !(active.length > 0) || !canDownload(b, 'script'), onClick: () => { setExportError(null); setExportOpen(true) } },
+    { label: 'Script details', icon: 'pencil' as const, onClick: () => setDetailsOpen(true) },
     { label: 'Start next revision', icon: 'pencil' as const, hidden: !canStartRevision, onClick: () => setNextRevDialog(true) },
     // On a phone the target runtime text stays on the page and its Set or Change action lives here; larger screens keep the small button beside the text.
     { label: runtime ? 'Change target runtime' : 'Set target runtime', icon: 'pencil' as const, hidden: !canSetRuntime, onClick: openRuntime },
@@ -478,9 +312,6 @@ export default function Script() {
       {draftNote ? <Banner lead="New draft">{draftNote} Changed scenes are tagged with the revision, and numbers did not move.</Banner> : null}
       {imported ? <Banner lead="Imported">{imported} {imported === 1 ? 'scene was' : 'scenes were'} added to the script.</Banner> : null}
       {notice && <Banner kind="alert" lead="Cannot edit yet">{notice}</Banner>}
-      {writing && writing.after === null && (
-        <SceneEditor key="new-end" scene={null} after={null} scenes={scenes} locked={locked} revisionNo={b.project.revision_no} pid={pid} initial={undefined} onDone={done} />
-      )}
       {!sq.isLoading && scenes.length === 0 && !writing && (
         <EmptyState title="No script yet">
           {canEdit ? 'Write the first scene here. Each scene becomes a record the shot list, breakdown and schedule attach to.' : 'The admin or a writer will add scenes here.'}
@@ -506,9 +337,6 @@ export default function Script() {
                 </div>
               )
             }
-            if (editing === s.id) {
-              return <div key={s.id} id={`scene-${s.id}`}><SceneEditor scene={s} after={null} scenes={scenes} locked={locked} revisionNo={b.project.revision_no} pid={pid} initial={initialFor} onDone={done} /></div>
-            }
             const t = texts.data?.get(s.id)
             const can = readable(s.id)
             const lk = locks.data?.get(s.id)
@@ -521,7 +349,7 @@ export default function Script() {
                   <span className="lb-sd-tools">
                     {s.revised_in ? <span className="lb-revtag" style={{ '--rev': revisionColour(s.revised_in) } as CSSProperties} title="Changed after the lock. Check what depends on this scene.">{revisionLabel(s.revised_in)} revision</span> : null}
                     {someoneElse && <span className="lb-sd-note"><Icon name="pencil" /> Being edited by {nameOf(lk.holder)}</span>}
-                    {canEdit && can && !someoneElse && !writing && <button className="lb-btn lb-btn--sm" onClick={() => startEdit(s)}>Edit</button>}
+                    {canEdit && can && !someoneElse && !writing && !editing && <button className="lb-btn lb-btn--sm" onClick={() => startEdit(s)}>Edit</button>}
                   </span>
                 </header>
                 {can ? (
@@ -530,13 +358,10 @@ export default function Script() {
                   <p className="lb-sd-body lb-rolock"><Icon name="lock" /><span className="lb-sr">This scene's text is not shared with you.</span></p>
                 )}
                 <div className="lb-sd-end">
-                  {canEdit && !writing && (
+                  {canEdit && !writing && !editing && (
                     <button className="lb-btn lb-btn--sm lb-btn--quiet" onClick={() => startWriting(s.id)}><Icon name="plus" /> Write a scene after {s.display_number ?? 'this one'}</button>
                   )}
                 </div>
-                {writing && writing.after === s.id && (
-                  <SceneEditor key={'new-' + s.id} scene={null} after={s.id} scenes={scenes} locked={locked} revisionNo={b.project.revision_no} pid={pid} initial={undefined} onDone={done} />
-                )}
               </div>
             )
           })}
@@ -545,6 +370,11 @@ export default function Script() {
       )}
       </div>
       </div>
+      {(editing || writing) && (
+        <ScriptEditor key={editing ?? `new-${writing?.after ?? 'end'}`} scene={editing ? scenes.find((x) => x.id === editing) ?? null : null} after={writing?.after ?? null}
+          scenes={scenes} locked={locked} revisionNo={b.project.revision_no} pid={pid} initial={initialFor} zoom={zoom} onDone={done} />
+      )}
+      {detailsOpen && <ScriptDetails pid={pid} canEdit={canEditBreakdown(b)} onClose={() => setDetailsOpen(false)} />}
       {runtimeDlg && (
         <Dialog title="Target runtime" onClose={() => setRuntimeDlg(false)}>
           <p>How long the finished film should run, for example 12 minutes. It is kept in the Project bible and shown here next to the page estimate.</p>

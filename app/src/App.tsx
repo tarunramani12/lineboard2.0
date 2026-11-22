@@ -13,8 +13,11 @@ import Bible from './pages/Bible'
 import Breakdown from './pages/Breakdown'
 import CastCrew from './pages/CastCrew'
 import Locations from './pages/Locations'
+import MoodBoard from './pages/MoodBoard'
+import Files from './pages/Files'
 import SchedulePage from './pages/Schedule'
-import { EquipmentPage, PropsPage } from './pages/Items'
+import { EquipmentPage } from './pages/Items'
+import PropsPage from './pages/Props'
 import CallSheetsPage from './pages/CallSheets'
 import TeamAccess from './pages/TeamAccess'
 import { ExportSettings, SectionPage } from './pages/Sections'
@@ -46,11 +49,15 @@ export default function App() {
               <Route path="script/import" element={<ImportScript />} />
               <Route path="scenes" element={<Navigate to="../script" replace />} />
               <Route path="shots" element={<Shots />} />
-              <Route path="storyboard" element={<Navigate to="../shots" replace />} />   {/* the storyboard is part of Shots now */}
+              <Route path="shots/:sub" element={<Shots />} />
+              <Route path="storyboard" element={<Navigate to="../shots/storyboard" replace />} />   {/* the storyboard is part of Shots now */}
               <Route path="bible" element={<Bible />} />
               <Route path="breakdown" element={<Breakdown />} />
               <Route path="cast" element={<CastCrew />} />
+              <Route path="cast/:sub" element={<CastCrew />} />
               <Route path="locations" element={<Locations />} />
+              <Route path="moodboard" element={<MoodBoard />} />
+              <Route path="files" element={<Files />} />
               <Route path="schedule" element={<SchedulePage />} />
               <Route path="props" element={<PropsPage />} />
               <Route path="equipment" element={<EquipmentPage />} />

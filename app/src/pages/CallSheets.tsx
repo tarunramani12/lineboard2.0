@@ -3,14 +3,15 @@ import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
 import { Badge, Banner, EmptyState, Icon, SceneChip } from '../components/ui'
-import { useBreakdown } from '../lib/breakdown'
-import { useCastCrew } from '../lib/castcrew'
+import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { callSheetPdf } from '../lib/callsheetPdf'
+import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
 import { platformMapsUrl, useLocations } from '../lib/locations'
 import { MET_CREDIT, useDayWeather } from '../lib/weather'
 import {
-  NO_DIFF, buildLocations, buildSnapshot, canEditSheets, diffCount, diffSnapshots, useCallSheets, type SheetDiff, type SheetRevision, type SheetSnapshot,
+  NO_DIFF, buildLocations, buildSnapshot, canEditSheets, cleanTimes, diffCount, diffSnapshots, useCallSheets, type CallTimes, type SheetDiff, type SheetRevision, type SheetSnapshot,
 } from '../lib/callsheets'
 import { friendlyError } from '../lib/errors'
 import { estimateLines } from '../lib/fountain'
@@ -40,7 +41,6 @@ export default function CallSheetsPage() {
   const sched = useScheduleData(pid)
   const sheetsQ = useCallSheets(pid, editor)
   const scenesQ = useScenes(pid)
-  const bd = useBreakdown(pid)
   const crewQ = useCastCrew(pid, false)
   const shotsQ = useShots(pid, true)
   const statusEd = canChangeStatus(b)
@@ -62,7 +62,7 @@ export default function CallSheetsPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string } | null>(null)
+  const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; call_times: CallTimes } | null>(null)
   useEffect(() => { setView('live'); setEdit(null); setError(null) }, [dayId])
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }) }
   function choose(id: string) { setChosen(id); try { localStorage.setItem(KEY + pid, id) } catch { /* private window */ } }
@@ -78,7 +78,7 @@ export default function CallSheetsPage() {
     const els = texts.data?.get(s.id)?.elements
     return {
       pages: els ? eighthsLabel(eighthsOf(estimateLines(s.heading, els))) : '',
-      cast: (bd.data?.items ?? []).filter((i) => i.scene_id === s.id && i.category === 'cast').map((i) => i.name),
+      cast: castNamesForScene(crewQ.data?.rows ?? [], crewQ.data?.scenes ?? new Map(), s.id),
     }
   }
   const lab = (s: { id: string; display_number: string | null }) => s.display_number ?? String(active.findIndex((x) => x.id === s.id) + 1)
@@ -99,12 +99,12 @@ export default function CallSheetsPage() {
     const partialOf = (s: { id: string }) => { const e = entries.find((x) => x.scene_id === s.id); const all = (shotsQ.data ?? []).filter((x) => x.scene_id === s.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
     const rows = crewQ.data?.rows ?? []
     return buildSnapshot({
-      project: b.project.name, schedule: current.name, days, day, draft: { general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '' },
+      project: b.project.name, schedule: current.name, days, day, draft: { general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} },
       scenes, sceneInfo, partialOf, castRows: rows.filter((r) => r.kind === 'cast'), crewRows: rows.filter((r) => r.kind === 'crew'), sceneLabel: lab,
       locations: blocks.locations, locationOfScene: blocks.locationOfScene,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, current, days, draft, active, sched.data, shotsQ.data, bd.data, crewQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather])
+  }, [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather])
 
   const head = <PageHeader title="Call sheets" />
   if (st.locked) {
@@ -121,29 +121,35 @@ export default function CallSheetsPage() {
         <PageHeader title="Call sheets"
           info={current ? <span>{current.name}, {formatRange(current.start_date, current.end_date)}</span> : undefined}
           quick={schedules.length > 1 ? (
-            <select className="lb-input" style={{ width: 'auto' }} aria-label="Schedule" value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>{schedules.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}</select>
+            <select className="lb-input" style={{ width: 'auto' }} aria-label="Block" value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>{schedules.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}</select>
           ) : undefined} />
         {!b.project.script_locked && editor && <Banner lead="The script is not locked.">Scene numbers can still change. Lock the script before you publish, so the sheet and the scenes agree.</Banner>}
+        {editor && current && sheetsQ.data && (
+          <CallSheetSend pid={pid} block={{ id: current.id, name: current.name }} days={days} sheets={sheetsQ.data.sheets} revisions={sheetsQ.data.revisions} nameOf={nameOf} refresh={refresh} />
+        )}
         {sched.isLoading || sheetsQ.isLoading ? <p className="lb-caption" role="status">Loading</p> : !current ? (
-          <EmptyState title="No schedule yet" action={<Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link>}>A call sheet is made for a shoot day. Create a schedule and add shoot days first.</EmptyState>
+          <EmptyState title="No block yet" action={<Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link>}>A call sheet is made for a shoot day. Create a block and add shoot days first.</EmptyState>
         ) : visible.length === 0 ? (
-          <EmptyState title={editor ? 'No shoot days yet' : 'No call sheets have been published yet'}>{editor ? 'Add shoot days in Schedule, then start a call sheet for each.' : 'When Production or the AD team publishes a call sheet it appears here.'}</EmptyState>
+          <EmptyState title={editor ? 'No shoot days yet' : 'No call sheets have been published yet'}>{editor ? 'Add shoot days in Schedule, then start a call sheet for each.' : 'When Direction publishes a call sheet it appears here.'}</EmptyState>
         ) : (
           <div className="lb-stack">
             {visible.map((d) => {
               const i = days.indexOf(d); const s = published(d.id); const rv = s ? sheetsQ.data?.revisions.get(s.id) : undefined
               const n = sceneIdsOfDay(d.id).length
               return (
-                <button key={d.id} className="lb-card lb-csday" onClick={() => setSp({ day: d.id })}>
-                  <span className="lb-stack" style={{ gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
-                    <strong>Day {i + 1}  {formatDate(d.day_date, true)}</strong>
-                    <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}</span>
-                  </span>
-                  <span className="lb-row">
-                    {!s ? <Badge kind="omitted">Not started</Badge> : s.rev_no === 0 ? <Badge kind="stale">Draft</Badge> : <Badge kind="revised">Revision {s.rev_no}</Badge>}
-                    {s && s.rev_no > 0 && <span className="lb-caption">sent {when(s.published_at)}{rv?.length ? '' : ''}</span>}
-                  </span>
-                </button>
+                <div key={d.id} className="lb-card lb-csday">
+                  <button type="button" className="lb-csopen" onClick={() => setSp({ day: d.id })}>
+                    <span className="lb-stack" style={{ gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
+                      <strong>Day {i + 1}  {formatDate(d.day_date, true)}</strong>
+                      <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}</span>
+                    </span>
+                    <span className="lb-row">
+                      {!s ? <Badge kind="omitted">Not started</Badge> : s.rev_no === 0 ? <Badge kind="stale">Draft</Badge> : <Badge kind="revised">Revision {s.rev_no}</Badge>}
+                      {s && s.rev_no > 0 && <span className="lb-caption">sent {when(s.published_at)}{rv?.length ? '' : ''}</span>}
+                    </span>
+                  </button>
+                  {editor && s && <LockToggle sheetId={s.id} locked={s.locked} refresh={refresh} onError={setError} />}
+                </div>
               )
             })}
           </div>
@@ -177,7 +183,7 @@ export default function CallSheetsPage() {
     if (!sheet || !edit) return
     setBusy(true); setError(null)
     try {
-      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, hospital: edit.hospital.trim(), notes: edit.notes })
+      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, hospital: edit.hospital.trim(), notes: edit.notes, call_times: cleanTimes(edit.call_times) })
       if (e) throw e
       setEdit(null); refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
@@ -191,12 +197,12 @@ export default function CallSheetsPage() {
       setNote(''); refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
-  async function pdf(size: 'a4' | 'letter') {
+  async function pdf(size: 'a4') {
     if (!showing) return
     setBusy(true); setError(null)
     try {
       const rev = shownRev ?? (view === 'live' ? null : null)
-      const blob = await callSheetPdf(showing, { size, rev: rev?.rev_no ?? sheet?.rev_no ?? 0, sentBy: nameOf(rev?.published_by ?? sheet?.published_by ?? null), sentAt: rev?.published_at ?? sheet?.published_at ?? null, diff, draft: !rev && !(view === 'live' && !editor) })
+      const blob = await callSheetPdf(showing, { size, rev: rev?.rev_no ?? sheet?.rev_no ?? 0, sentBy: nameOf(rev?.published_by ?? sheet?.published_by ?? null), sentAt: rev?.published_at ?? sheet?.published_at ?? null, diff, draft: !rev && !(view === 'live' && !editor) , locked: Boolean(sheet?.locked) })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       a.href = url; a.download = `call-sheet-day-${dayNo}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000)
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
@@ -207,9 +213,10 @@ export default function CallSheetsPage() {
     <>
       <PageHeader title="Call sheets"
         info={sheet && s ? <><span>Shoot day <b>{s.day_no}</b> of {s.day_count}, {formatDate(s.date, true)}</span>{shownRev ? <Badge kind="revised">Revision {shownRev.rev_no}</Badge> : <Badge kind="stale">{editor ? (latest ? 'Working copy' : 'Draft') : 'Draft'}</Badge>}</> : undefined}
-        menu={sheet && s ? [{ label: 'Download PDF', icon: 'download', disabled: busy, onClick: () => void pdf('a4') }] : undefined}
+        menu={sheet && s && canDownload(b, 'callsheet') ? [{ label: 'Download PDF', icon: 'download', disabled: busy, onClick: () => void pdf('a4') }] : undefined}
         quick={<>
           <button className="lb-btn" onClick={() => setSp({})}>All shoot days</button>
+          {editor && sheet && <LockToggle sheetId={sheet.id} locked={sheet.locked} refresh={refresh} onError={setError} />}
           {sheet && s && revs.length > 0 && (
             <select className="lb-input" style={{ width: 'auto' }} aria-label="Revision" value={String(view === 'live' && !editor ? latest!.rev_no : view)} onChange={(e) => setView(e.target.value === 'live' ? 'live' : Number(e.target.value))}>
               {editor && <option value="live">Working copy</option>}
@@ -233,6 +240,7 @@ export default function CallSheetsPage() {
             </div>
             <span className="lb-row">
               {shownRev ? <Badge kind="revised">Revision {shownRev.rev_no}</Badge> : <Badge kind="stale">{editor ? (latest ? 'Working copy' : 'Draft') : 'Draft'}</Badge>}
+              {sheet.locked && <Badge kind="locked">Locked</Badge>}
               {shownRev && <span className="lb-caption">{shownRev.rev_no > 1 ? 'changed lines marked, ' : ''}sent {when(shownRev.published_at)}{nameOf(shownRev.published_by) ? ` by ${nameOf(shownRev.published_by)}` : ''}</span>}
             </span>
           </div>
@@ -244,9 +252,10 @@ export default function CallSheetsPage() {
             </Banner>
           )}
 
-          {editor && view === 'live' && (
+          {sheet.locked && <Banner lead="Locked.">This call sheet cannot be changed or published. Unlock the call sheets of the block, in the list of shoot days, to change it.</Banner>}
+          {editor && !sheet.locked && view === 'live' && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
-              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '' })}><Icon name="pencil" /> Edit details</button>}</div>
+              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
               {edit ? (
                 <>
                   <div className="lb-shotgrid">
@@ -254,9 +263,23 @@ export default function CallSheetsPage() {
                     <div className="lb-field"><label htmlFor="cs-hosp">Nearest hospital</label><input id="cs-hosp" className="lb-input" maxLength={300} value={edit.hospital} onChange={(e) => setEdit({ ...edit, hospital: e.target.value })} placeholder="Name, address, phone" /></div>
                   </div>
                   <div className="lb-field"><label htmlFor="cs-notes">Notes</label><textarea id="cs-notes" className="lb-input lb-textarea" rows={3} maxLength={2000} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="Parking, catering, safety, anything the crew needs" /></div>
+                  {live && (live.cast.some((c) => !c.id.startsWith('name:')) || live.crew.length > 0) && (
+                    <div className="lb-field"><span className="lb-label">Call and make-up times for this day</span>
+                      <span className="lb-caption">Empty means the general call. These times belong to this call sheet only.</span>
+                      <div className="lb-stack" style={{ gap: 4 }}>
+                        {[...live.cast.filter((c) => !c.id.startsWith('name:')).map((c) => ({ id: c.id, label: `${c.character}${c.actor ? ` (${c.actor})` : ''}` })), ...live.crew.flatMap((d) => d.people.map((p) => ({ id: p.id, label: `${p.name}${p.role ? `, ${p.role}` : ''}` })))].map((p) => (
+                          <div key={p.id} className="lb-row" style={{ alignItems: 'center' }}>
+                            <span style={{ flex: '1 1 160px', minWidth: 0 }}>{p.label}</span>
+                            <input aria-label={`Call time, ${p.label}`} type="time" className="lb-input" style={{ width: 120 }} value={edit.call_times[p.id]?.call ?? ''} onChange={(e) => setEdit({ ...edit, call_times: { ...edit.call_times, [p.id]: { ...edit.call_times[p.id], call: e.target.value } } })} />
+                            <input aria-label={`Make-up time, ${p.label}`} type="time" className="lb-input" style={{ width: 120 }} value={edit.call_times[p.id]?.makeup ?? ''} onChange={(e) => setEdit({ ...edit, call_times: { ...edit.call_times, [p.id]: { ...edit.call_times[p.id], makeup: e.target.value } } })} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void saveDetails()}>Save details</button><button className="lb-btn" onClick={() => setEdit(null)}>Cancel</button></div>
                 </>
-              ) : <p className="lb-caption">The general call, nearest hospital and notes. The location comes from the shoot day, the scenes and cast from the schedule and breakdown, and the call times from Cast and crew.</p>}
+              ) : <p className="lb-caption">The general call, nearest hospital and notes. The location comes from the shoot day, the scenes and cast from the schedule and breakdown, and the people from Cast and crew. Call and make-up times are set here, per day.</p>}
             </section>
           )}
 
@@ -321,7 +344,7 @@ export default function CallSheetsPage() {
                         <Link to="../shots" className="lb-stag">{shotLabel(sc, si, (shotsQ.data ?? []).filter((y) => y.scene_id === sc.id).findIndex((y) => y.id === x.id) + 1)}</Link>
                         <Link to="../shots" className="lb-csshot-text">{[sizeName(x.size), x.description].filter(Boolean).join(', ') || 'No description'}</Link>
                         <span className="lb-row lb-csshot-end">
-                          {x.vfx_required && <Badge kind="plain">VFX</Badge>}{x.special_effects && <Badge kind="plain">SFX</Badge>}{x.silent && <Badge kind="plain">SILENT</Badge>}
+                          {x.silent && <Badge kind="plain">SILENT</Badge>}
                           {statusEd ? (
                             <span className="lb-seg" role="group" aria-label={`Status of shot ${x.description || ''}`.trim()}>
                               {(['planned', 'done', 'dropped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={x.status === st} onClick={() => void setShotStatus(x.id, st)}>{STATUS_TEXT[st]}</button>)}
@@ -370,7 +393,7 @@ export default function CallSheetsPage() {
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Notes"><h3 className="lb-heading" style={{ margin: 0 }}>Notes <Mark diff={diff} k="notes" /></h3><p style={{ whiteSpace: 'pre-wrap' }}>{s.notes}</p></section>
           )}
 
-          {editor && view === 'live' && (
+          {editor && !sheet.locked && view === 'live' && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Publish">
               <h3 className="lb-heading" style={{ margin: 0 }}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish this call sheet'}</h3>
               <p className="lb-caption">Everyone with access to Call sheets will read this version. {latest ? 'Lines that changed from the last revision are marked.' : 'Nothing is sent by email yet. People open it here or download the PDF.'}</p>

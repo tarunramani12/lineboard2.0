@@ -19,21 +19,44 @@ export const MAX_AGE = 7 * 24 * 60 * 60 * 1000
 export const BUSTER = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
 
 /** Reads that are never saved: the owner's dashboard (other people's emails), the email queue, and the create-project check. */
-const NEVER_SAVED = new Set(['usage-overview', 'usage-projects', 'usage-people', 'outbox', 'can-create-project'])
+const NEVER_SAVED = new Set(['usage-overview', 'usage-projects', 'usage-people', 'outbox', 'can-create-project',
+  'signed', 'loc-signed'])   // picture links expire after an hour; the picture cache (service worker) is what serves pictures offline
 
 export function shouldSave(queryKey: readonly unknown[]): boolean {
   const head = queryKey[0]
   return typeof head !== 'string' || !NEVER_SAVED.has(head)
 }
 
+/**
+ * Many reads return a Map or a Set (scene text, locks, script access, frames, locations). Plain JSON turns those into `{}`,
+ * and a screen that then calls `.get()` or `.has()` on the restored copy crashes. Keep their type through save and restore.
+ */
+export function serialize(value: unknown): string {
+  return JSON.stringify(value, (_k, v) => v instanceof Map ? { __lb: 'Map', v: [...v] } : v instanceof Set ? { __lb: 'Set', v: [...v] } : v)
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function deserialize(text: string): any {
+  return JSON.parse(text, (_k, v) => {
+    if (v && typeof v === 'object' && Array.isArray(v.v)) {
+      if (v.__lb === 'Map') return new Map(v.v)
+      if (v.__lb === 'Set') return new Set(v.v)
+    }
+    return v
+  })
+}
+
+/** Reading the saved copy happens before any screen can load data. If the browser's database is slow or stuck, give up and load from the network. */
+const READ_LIMIT_MS = 3000
+const timeout = <T,>(p: Promise<T>, fallback: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), READ_LIMIT_MS))])
+
 // IndexedDB can be missing or blocked (private windows); then nothing is saved and the app works as before.
 const storage = {
-  getItem: async (k: string) => { try { return ((await get(k)) as string | undefined) ?? null } catch { return null } },
+  getItem: async (k: string) => { try { return (await timeout(get(k) as Promise<string | undefined>, undefined)) ?? null } catch { return null } },
   setItem: async (k: string, v: string) => { try { await set(k, v) } catch { /* not saved */ } },
   removeItem: async (k: string) => { try { await del(k) } catch { /* nothing to remove */ } },
 }
 
-export const persister = createAsyncStoragePersister({ storage, key: OFFLINE_KEY, throttleTime: 2000 })
+export const persister = createAsyncStoragePersister({ storage, key: OFFLINE_KEY, throttleTime: 2000, serialize, deserialize })
 
 export const persistOptions = {
   persister,

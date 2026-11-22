@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
 import { Badge, Banner, EmptyState, Icon, SceneChip, SwipeRow, rowOpen, useOnline, type MenuItem } from '../components/ui'
@@ -16,7 +16,9 @@ import { buildStoryboardPdf } from '../lib/storyboardPdf'
 import { armRowDrag } from '../lib/dragGate'
 import { FoldAll } from '../components/FoldAll'
 import { FrameThumb } from '../components/FrameThumb'
+import { ShotCard } from '../components/ShotCard'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
 import { SceneJump } from '../components/SceneJump'
 import { ShotWorkspace } from '../components/ShotWorkspace'
 import { Mark, SceneFind, useSceneFind } from '../components/SceneFind'
@@ -24,6 +26,8 @@ import { matchScene } from '../lib/sceneSearch'
 import { useFolded } from '../lib/folded'
 import { supabase } from '../lib/supabase'
 import type { Scene } from '../lib/types'
+
+const VIEW_KEY = 'lb-shots-view-'
 
 /** A shape and a word, never colour alone. */
 function StatusMark({ status }: { status: ShotStatus }) {
@@ -37,6 +41,12 @@ function StatusMark({ status }: { status: ShotStatus }) {
 
 export default function Shots() {
   const { b, pid } = useOutletContext<Ctx>()
+  // Shots and Storyboard are two views of the same page (/shots/list and /shots/storyboard). Without one in the address, the last used opens.
+  const { sub } = useParams()
+  const nav = useNavigate()
+  const remembered = (() => { try { return localStorage.getItem(VIEW_KEY + pid) } catch { return null } })()
+  const view: 'list' | 'storyboard' = sub === 'list' || sub === 'storyboard' ? sub : remembered === 'storyboard' ? 'storyboard' : 'list'
+  const goView = (v: 'list' | 'storyboard') => { try { localStorage.setItem(VIEW_KEY + pid, v) } catch { /* private window */ } nav(`/p/${pid}/shots/${v}`) }
   const qc = useQueryClient()
   const scenesQ = useScenes(pid)
   const shotsQ = useShots(pid)
@@ -45,7 +55,7 @@ export default function Shots() {
   const def = SECTIONS.find((s) => s.path === 'shots')!
   const st = navState(b, def)
   const canAdd = teamsIEdit(b).length > 0
-  const [dlg, setDlg] = useState<{ shotId: string | null; sceneId: string; after: string | null; tab?: 'details' | 'frame' } | null>(null)
+  const [dlg, setDlg] = useState<{ shotId: string | null; sceneId: string; after: string | null; tab?: 'details' | 'frame' | 'people' | 'where' | 'needs' | 'look' } | null>(null)
   const online = useOnline()
   const framesQ = useFrames(pid)
   const frames = useMemo(() => framesQ.data ?? new Map<string, Frame>(), [framesQ.data])
@@ -94,7 +104,8 @@ export default function Shots() {
       const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-shot]')
       if (!row || row.dataset.scene !== s.scene_id) return { over: null, after: false }
       const r = row.getBoundingClientRect()
-      return { over: row.dataset.shot!, after: ev.clientY > r.top + r.height / 2 }
+      // In the list a shot is after another when the pointer is in its lower half; in the storyboard grid, in its right half.
+      return { over: row.dataset.shot!, after: view === 'storyboard' ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2 }
     }
     const move = (ev: PointerEvent) => { state = { id: s.id, ...find(ev) }; setDrag(state) }
     const up = (ev: PointerEvent) => {
@@ -116,7 +127,6 @@ export default function Shots() {
     if (e) { setError(friendlyError(e)); return }
     setCapEdit(null); void qc.invalidateQueries({ queryKey: ['project', pid] })
   }
-  const teamName = (id: string) => b.teams.find((t) => t.id === id)?.name ?? 'No team'
 
   async function move(s: Shot, dir: -1 | 1) {
     const list = bySceneId.get(s.scene_id) ?? []
@@ -157,8 +167,8 @@ export default function Shots() {
     </>
   )
   const menu: MenuItem[] = [
-    { label: 'Download shot list PDF', icon: 'download', disabled: total === 0 || pdf.busy, onClick: () => void pdf.go() },
-    { label: 'Download storyboard PDF', icon: 'download', disabled: total === 0 || boardPdf.busy, onClick: () => void boardPdf.go() },
+    { label: 'Download shot list PDF', icon: 'download', hidden: !canDownload(b, 'shots'), disabled: total === 0 || pdf.busy, onClick: () => void pdf.go() },
+    { label: 'Download storyboard PDF', icon: 'download', hidden: !canDownload(b, 'shots'), disabled: total === 0 || boardPdf.busy, onClick: () => void boardPdf.go() },
     { label: 'Change picture size limit', icon: 'pencil', hidden: !isOwnerOrAdmin(b) || capEdit !== null, onClick: () => setCapEdit(String(capMb)) },
   ]
   if (st.locked) {
@@ -178,13 +188,19 @@ export default function Shots() {
   const dlgShot = dlg?.shotId ? shots.find((s) => s.id === dlg.shotId) ?? null : null
   return (
     <>
-      <PageHeader title="Shots" info={info} menu={menu} quick={scenes.length > 0 ? (
+      <PageHeader title="Shots" info={info} menu={menu} quick={
         <>
+          <div className="lb-seg" role="group" aria-label="Show">
+            {([['list', 'Shots'], ['storyboard', 'Storyboard']] as const).map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={view === k} aria-current={view === k ? 'true' : undefined} onClick={() => goView(k)}>{l}</button>
+            ))}
+          </div>
+          {scenes.length > 0 && <>
           <SceneJump scenes={scenes.filter((sc) => (bySceneId.get(sc.id)?.length ?? 0) > 0)} />
           <FoldAll ids={foldIds} fold={fold} />
           <SceneFind find={find} shown={scenes.filter(found).length} />
-        </>
-      ) : undefined} />
+          </>}
+        </>} />
       {(pdf.error || boardPdf.error) && <p className="lb-error" role="alert">{pdf.error || boardPdf.error}</p>}
       {!online && <Banner lead="Offline">Frames are blank without a connection. Download the storyboard as a PDF before you go somewhere with no signal.</Banner>}
       {isOwnerOrAdmin(b) && capEdit !== null && (
@@ -200,9 +216,9 @@ export default function Shots() {
       )}
       {scenes.length > 0 && (
         <div className="lb-sheet">
-          <div className="lb-thead lb-shotrow lb-shothead">
-            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span>Team</span><span>Status</span><span />
-          </div>
+          {view === 'list' && <div className="lb-thead lb-shotrow lb-shothead">
+            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span /><span>Status</span><span />
+          </div>}
           {scenes.map((sc, si) => {
             if (!found(sc, si)) return null
             const list = bySceneId.get(sc.id) ?? []
@@ -231,7 +247,25 @@ export default function Shots() {
                 {isOpen(sc.id) && (
                 <>
                 {list.length === 0 && <p className="lb-caption lb-shotempty">No shots yet.</p>}
-                {list.map((s, i) => {
+                {view === 'storyboard' && list.length > 0 && (
+                  <div className="lb-sbgrid">
+                    {list.map((s, i) => {
+                      const editable = canEditShotsFor(b, s.team_id)
+                      return (
+                        <ShotCard key={s.id} shot={s} sceneId={sc.id} label={shotLabel(sc, si, i + 1)} editable={editable} reorder={editable && !omitted}
+                          first={i === 0} last={i === list.length - 1} dragging={drag?.id === s.id}
+                          dropClass={drag?.over === s.id ? (drag.after ? ' drop-after' : ' drop-before') : ''}
+                          thumb={<FrameThumb frame={frames.get(s.id)} urls={urls} offline={!online} ratio={ratio} />}
+                          status={<StatusMark status={s.status} />}
+                          onOpen={(tab) => setDlg({ shotId: s.id, sceneId: sc.id, after: null, tab })}
+                          onArm={(e) => armRowDrag(e, (el, id) => beginDrag(el, id, s), editable && !omitted)}
+                          onGrip={(e) => { if (e.button !== 0) return; e.preventDefault(); beginDrag(e.currentTarget as HTMLElement, e.pointerId, s) }}
+                          onMove={(dir) => void move(s, dir)} />
+                      )
+                    })}
+                  </div>
+                )}
+                {view === 'list' && list.map((s, i) => {
                   const editable = canEditShotsFor(b, s.team_id)
                   return (
                     <SwipeRow key={s.id} label={`shot ${shotLabel(sc, si, i + 1)}`} canDelete={editable && !omitted} confirmText="The shot and its storyboard picture are removed. This cannot be undone."
@@ -252,9 +286,7 @@ export default function Shots() {
                       <span className="lb-shotmeta">
                         <span className="lb-shotcell">{[sizeName(s.size), s.movement].filter(Boolean).join(' · ') || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell">{s.lens || <span className="lb-muted">–</span>}</span>
-                        <span className="lb-shotcell lb-shotteam" title={editable ? 'Your team can edit this shot' : 'Owned by another team'}>
-                          <Icon name={editable ? 'pencil' : 'lock'} /> <span className="lb-shotteamname">{teamName(s.team_id)}</span>
-                        </span>
+                        <span className="lb-shotcell lb-shotteam" title={editable ? undefined : 'Read only'}>{!editable && <><Icon name="lock" /><span className="lb-sr">Read only</span></>}</span>
                       </span>
                       <span className="lb-shotcell"><StatusMark status={s.status} /></span>
                       <span className="lb-shottools">

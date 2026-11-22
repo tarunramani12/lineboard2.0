@@ -49,7 +49,7 @@ describe('placeAt', () => {
   })
 })
 describe('matchCast', () => {
-  const rows = [{ kind: 'cast', role: 'Anna', name: 'Maya Lin' }, { kind: 'crew', role: 'Gaffer', name: 'Sam' }] as CrewRow[]
+  const rows = [{ kind: 'cast', role: 'Actor', character: 'Anna', name: 'Maya Lin' }, { kind: 'crew', role: 'Gaffer', name: 'Sam' }] as CrewRow[]
   it('matches by character or actor and ignores crew', () => {
     expect(matchCast('ANNA', rows)).toHaveLength(1)
     expect(matchCast('maya lin', rows)).toHaveLength(1)

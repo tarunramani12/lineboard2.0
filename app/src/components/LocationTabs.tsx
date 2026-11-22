@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Choice, Icon, SceneChip, useAction } from './ui'
+import { Icon, SceneChip, useAction } from './ui'
 import PhotoDraw, { PhotoWithDrawing } from './PhotoDraw'
 import { friendlyError } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { ImageProblem, compressImage, mb, type Stroke } from '../lib/storyboard'
 import {
-  AVAIL_LABEL, COST_KINDS, COST_STATUS_LABEL, CURRENCIES, costTotals, removeLocationFiles, totalsText, uploadLocationPhoto, useLocationUrls,
-  type AvailKind, type CostStatus, type Loc, type LocationsData, type SceneRank,
+  AVAIL_LABEL, removeLocationFiles, uploadLocationPhoto, useLocationUrls,
+  type AvailKind, type Loc, type LocationsData, type SceneRank,
 } from '../lib/locations'
 import type { Scene } from '../lib/types'
 
@@ -46,9 +45,20 @@ export function ScenesTab({ loc, data, canEdit, scenes, refresh }: TabProps & { 
       refresh()
     }, errText)
   }
+  async function setAll(v: boolean) {
+    await act.run(async () => {
+      const { error } = await supabase.from('locations').update({ all_scenes: v }).eq('id', loc.id)
+      if (error) throw error
+      refresh()
+    }, errText)
+  }
   return (
     <div className="lb-stack">
-      {links.length === 0 && <p className="lb-caption">No scenes are linked to this location yet.</p>}
+      <label className="lb-check">
+        <input type="checkbox" checked={Boolean(loc.all_scenes)} disabled={!canEdit || act.busy} onChange={(e) => void setAll(e.target.checked)} />
+        <span><strong>All scenes</strong> <span className="lb-caption">this location is used in every scene of the script, including scenes added later</span></span>
+      </label>
+      {links.length === 0 && !loc.all_scenes && <p className="lb-caption">No scenes are linked to this location yet.</p>}
       <ul className="lb-unlist">
         {links.map((l) => {
           const s = byId.get(l.scene_id)
@@ -207,78 +217,6 @@ export function AvailabilityTab({ loc, data, canEdit, refresh }: TabProps) {
         </div>
       )}
       {act.error && <p className="lb-error" role="alert">{act.error}</p>}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------- Costs (Admins and Production only; the database hides them from everyone else)
-interface Draft { id: string | null; kind: string; amount: string; currency: string; quantity: string; status: CostStatus; due_date: string; paid_date: string; note: string }
-const blank = (): Draft => ({ id: null, kind: 'Location fee', amount: '', currency: 'EUR', quantity: '1', status: 'quoted', due_date: '', paid_date: '', note: '' })
-
-export function CostsTab({ loc, data, canEdit, refresh }: TabProps) {
-  const costs = data.costs.get(loc.id) ?? []
-  const qc = useQueryClient()
-  const act = useAction()
-  const [adding, setAdding] = useState<Draft | null>(null)
-  const kinds = useMemo(() => [...COST_KINDS, ...new Set([...data.costs.values()].flat().map((c) => c.kind).filter((k) => !COST_KINDS.includes(k)))], [data.costs])
-  const totals = totalsText(costTotals(costs))
-  async function save(d: Draft) {
-    const ok = await act.run(async () => {
-      const amount = Number(d.amount === '' ? 0 : d.amount), quantity = Number(d.quantity || 1)
-      if (!Number.isFinite(amount) || amount < 0) throw new Error('Enter the amount as a number of 0 or more.')
-      if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('The quantity must be more than 0.')
-      const row = { kind: d.kind.trim() || 'Other', amount, currency: d.currency.slice(0, 3).toUpperCase() || 'EUR', quantity, status: d.status, due_date: d.due_date || null, paid_date: d.paid_date || null, note: d.note.trim() }
-      const r = d.id ? await supabase.from('location_costs').update(row).eq('id', d.id) : await supabase.from('location_costs').insert({ ...row, location_id: loc.id, project_id: loc.project_id })
-      if (r.error) throw r.error
-      return true
-    }, (e) => (e instanceof Error && !('code' in e) ? e.message : errText(e)))
-    if (ok) { setAdding(null); refresh(); void qc.invalidateQueries({ queryKey: ['locations'] }) }
-  }
-  async function drop(id: string) {
-    await act.run(async () => { const { error } = await supabase.from('location_costs').delete().eq('id', id); if (error) throw error; refresh() }, errText)
-  }
-  return (
-    <div className="lb-stack">
-      {costs.length === 0 && !adding && <p className="lb-caption">No cost lines yet. A location needs at least one before it can be locked; a free location gets a No charge line of 0.</p>}
-      {costs.map((c) => (
-        <CostLine key={c.id} initial={{ id: c.id, kind: c.kind, amount: String(c.amount), currency: c.currency, quantity: String(c.quantity), status: c.status, due_date: c.due_date ?? '', paid_date: c.paid_date ?? '', note: c.note }}
-          kinds={kinds} canEdit={canEdit} busy={act.busy} onSave={(d) => void save(d)} onRemove={() => void drop(c.id)} />
-      ))}
-      {adding && <CostLine initial={adding} kinds={kinds} canEdit busy={act.busy} onSave={(d) => void save(d)} onCancel={() => setAdding(null)} />}
-      {canEdit && !adding && <div><button type="button" className="lb-btn" onClick={() => { act.setError(null); setAdding(blank()) }}><Icon name="plus" /> Add cost line</button></div>}
-      {totals && <p><b>Total</b> {totals}</p>}
-      {act.error && <p className="lb-error" role="alert">{act.error}</p>}
-    </div>
-  )
-}
-
-function CostLine({ initial, kinds, canEdit, busy, onSave, onRemove, onCancel }: {
-  initial: Draft; kinds: string[]; canEdit: boolean; busy: boolean; onSave: (d: Draft) => void; onRemove?: () => void; onCancel?: () => void
-}) {
-  const [d, setD] = useState(initial)
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
-  const dirty = JSON.stringify(d) !== JSON.stringify(initial) || initial.id === null
-  const id = (initial.id ?? 'new') + '-'
-  const dis = !canEdit
-  return (
-    <div className="lb-costrow">
-      <div className="lb-field"><label htmlFor={id + 'k'}>Kind</label><Choice id={id + 'k'} noun="kind" value={d.kind} options={kinds} disabled={dis} maxLength={60} onChange={(v) => set('kind', v)} /></div>
-      <div className="lb-field"><label htmlFor={id + 'a'}>Amount</label><input id={id + 'a'} className="lb-input" inputMode="decimal" value={d.amount} disabled={dis} onChange={(e) => set('amount', e.target.value)} /></div>
-      <div className="lb-field"><label htmlFor={id + 'c'}>Currency</label>
-        <select id={id + 'c'} className="lb-input" value={d.currency} disabled={dis} onChange={(e) => set('currency', e.target.value)}>{[...new Set([...CURRENCIES, d.currency])].map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-      <div className="lb-field"><label htmlFor={id + 'q'}>Days or quantity</label><input id={id + 'q'} className="lb-input" inputMode="decimal" value={d.quantity} disabled={dis} onChange={(e) => set('quantity', e.target.value)} /></div>
-      <div className="lb-field"><label htmlFor={id + 's'}>Status</label>
-        <select id={id + 's'} className="lb-input" value={d.status} disabled={dis} onChange={(e) => set('status', e.target.value as CostStatus)}>{(Object.keys(COST_STATUS_LABEL) as CostStatus[]).map((s) => <option key={s} value={s}>{COST_STATUS_LABEL[s]}</option>)}</select></div>
-      <div className="lb-field"><label htmlFor={id + 'd'}>Due</label><input id={id + 'd'} type="date" className="lb-input" value={d.due_date} disabled={dis} onChange={(e) => set('due_date', e.target.value)} /></div>
-      <div className="lb-field"><label htmlFor={id + 'p'}>Paid</label><input id={id + 'p'} type="date" className="lb-input" value={d.paid_date} disabled={dis} onChange={(e) => set('paid_date', e.target.value)} /></div>
-      <div className="lb-field"><label htmlFor={id + 'n'}>Note</label><input id={id + 'n'} className="lb-input" value={d.note} maxLength={200} disabled={dis} onChange={(e) => set('note', e.target.value)} /></div>
-      {canEdit && (
-        <span className="lb-row" style={{ gap: 6 }}>
-          <button type="button" className="lb-btn lb-btn--sm" disabled={busy || !dirty} onClick={() => onSave(d)}>Save line</button>
-          {onCancel && <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" onClick={onCancel}>Cancel</button>}
-          {onRemove && <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" aria-label="Remove cost line" onClick={onRemove}><Icon name="cross" /></button>}
-        </span>
-      )}
     </div>
   )
 }

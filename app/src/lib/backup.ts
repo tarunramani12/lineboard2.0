@@ -27,15 +27,17 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
   const members = await rows('members', 'project_id', pid) as { id: string; account_id: string | null }[]
   const scenes = await rows('scenes', 'project_id', pid) as { id: string; number?: string; display_number: string | null; heading: string; status: string; revised_in: number | null; sort_order: number }[]
   const sceneIds = scenes.map((s) => s.id)
-  const [access, memberTeams, texts, shots, frames, profiles, bible, mood, locs, locContacts, locCosts, locScenes, locAvail, locPhotos] = await Promise.all([
+  const [access, memberTeams, texts, shots, frames, profiles, bible, mood, locs, locContacts, locScenes, locAvail, locPhotos, people, personContacts, teamRoles, personScenes, boards, boardScenes, boardImages, projectFiles] = await Promise.all([
     rows('team_section_access', 'team_id', teamIds), rows('member_teams', 'team_id', teamIds), rows('scene_text', 'scene_id', sceneIds),
     rows('shots', 'project_id', pid), rows('storyboard_frames', 'project_id', pid),
     rows('profiles', 'id', members.map((m) => m.account_id).filter((x): x is string => Boolean(x))),
     rows('project_bible', 'project_id', pid), rows('moodboard_items', 'project_id', pid),
-    rows('locations', 'project_id', pid), rows('location_contacts', 'project_id', pid), rows('location_costs', 'project_id', pid),   // contacts and costs come back only to those who may see them
+    rows('locations', 'project_id', pid), rows('location_contacts', 'project_id', pid),   // contacts come back only to those who may see them
     rows('location_scenes', 'project_id', pid), rows('location_availability', 'project_id', pid), rows('location_photos', 'project_id', pid),
+    rows('cast_crew_rows', 'project_id', pid), rows('cast_crew_contacts', 'project_id', pid), rows('team_roles', 'project_id', pid), rows('person_scenes', 'project_id', pid),   // contacts come back only to those who may see them
+    rows('mood_boards', 'project_id', pid), rows('mood_board_scenes', 'project_id', pid), rows('mood_board_images', 'project_id', pid), rows('project_files', 'project_id', pid),
   ])
-  const data = { app: 'LineBoard', version: BACKUP_VERSION, made_at: new Date().toISOString(), project, teams, team_section_access: access, members, member_teams: memberTeams, profiles, scenes, scene_text: texts, shots, storyboard_frames: frames, project_bible: bible, moodboard_items: mood, locations: locs, location_contacts: locContacts, location_costs: locCosts, location_scenes: locScenes, location_availability: locAvail, location_photos: locPhotos }
+  const data = { app: 'LineBoard', version: BACKUP_VERSION, made_at: new Date().toISOString(), project, teams, team_section_access: access, members, member_teams: memberTeams, profiles, scenes, scene_text: texts, shots, storyboard_frames: frames, project_bible: bible, moodboard_items: mood, locations: locs, location_contacts: locContacts, location_scenes: locScenes, location_availability: locAvail, location_photos: locPhotos, cast_crew_rows: people, cast_crew_contacts: personContacts, team_roles: teamRoles, person_scenes: personScenes, mood_boards: boards, mood_board_scenes: boardScenes, mood_board_images: boardImages, project_files: projectFiles }
 
   const byScene = new Map((texts as { scene_id: string; elements: Element[] }[]).map((t) => [t.scene_id, t.elements]))
   const script: ExportScene[] = [...scenes].sort((a, b) => a.sort_order - b.sort_order).map((s) => ({
@@ -55,7 +57,7 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
     if (error || !blob) throw new Error(`A storyboard picture could not be downloaded (${path}).`)
     files['storyboard/' + path] = new Uint8Array(await blob.arrayBuffer()); pictures++
   }
-  const moodPaths = (mood as MoodItem[]).flatMap((m) => (m.image_path ? [m.image_path] : []))
+  const moodPaths = [...new Set([...(mood as MoodItem[]).flatMap((m) => (m.image_path ? [m.image_path] : [])), ...(boardImages as { image_path: string }[]).map((x) => x.image_path)])]
   for (const [i, path] of moodPaths.entries()) {
     progress(`Moodboard pictures ${i + 1} of ${moodPaths.length}`)
     const { data: blob, error } = await supabase.storage.from(MOOD_BUCKET).download(path)
@@ -69,6 +71,29 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
     if (error || !blob) throw new Error(`A location picture could not be downloaded (${path}).`)
     files['locations/' + path] = new Uint8Array(await blob.arrayBuffer()); pictures++
   }
+  const peoplePaths = (people as { picture_path?: string | null }[]).flatMap((p) => (p.picture_path ? [p.picture_path] : []))
+  for (const [i, path] of peoplePaths.entries()) {
+    progress(`Pictures of people ${i + 1} of ${peoplePaths.length}`)
+    const { data: blob, error } = await supabase.storage.from('people').download(path)
+    if (error || !blob) throw new Error(`A picture of a person could not be downloaded (${path}).`)
+    files['people/' + path] = new Uint8Array(await blob.arrayBuffer()); pictures++
+  }
+  // project files: included while they fit in the browser's memory; larger sets are listed, not copied
+  const fileRows = projectFiles as { name: string; path: string; size: number }[]
+  const fileTotal = fileRows.reduce((n, f) => n + f.size, 0)
+  let skippedFiles = 0
+  if (fileTotal <= 150 * 1048576) {
+    for (const [i, f] of fileRows.entries()) {
+      progress(`Files ${i + 1} of ${fileRows.length}`)
+      const { data: blob, error } = await supabase.storage.from('project-files').download(f.path)
+      if (error || !blob) throw new Error(`A file could not be downloaded (${f.name}).`)
+      files['files/' + f.path] = new Uint8Array(await blob.arrayBuffer())
+    }
+  } else {
+    skippedFiles = fileRows.length
+    files['files/NOT-INCLUDED.txt'] = strToU8(`The project's ${fileRows.length} files together are ${(fileTotal / 1048576).toFixed(0)} MB, too large to copy in the browser. backup.json (project_files) lists them. Download them from the Files page.\n`)
+  }
+  void skippedFiles
   progress('Packing the file')
   const zip = zipSync(files, { level: 0 })   // pictures are JPEGs already; skipping compression keeps it quick
   return { blob: new Blob([zip as BlobPart], { type: 'application/zip' }), files: Object.keys(files).length, pictures }

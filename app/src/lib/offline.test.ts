@@ -9,10 +9,11 @@ describe('offline copy', () => {
     expect(shouldSave(['outbox', 'p1'])).toBe(false)
     expect(shouldSave(['can-create-project', 'u1'])).toBe(false)
   })
-  it('saves the project reads, including picture links', () => {
+  it('saves the project reads, but not expiring picture links', () => {
     expect(shouldSave(['my-projects', 'u1'])).toBe(true)
     expect(shouldSave(['scenes', 'p1'])).toBe(true)
-    expect(shouldSave(['signed', 'a|b'])).toBe(true)
+    expect(shouldSave(['signed', 'a|b'])).toBe(false)
+    expect(shouldSave(['loc-signed', 'a'])).toBe(false)
     expect(shouldSave([{ odd: true }])).toBe(true)
   })
   it('reads a stored session and refuses anything else', () => {
@@ -22,5 +23,16 @@ describe('offline copy', () => {
     expect(parseStoredSession('not json')).toBeNull()
     expect(parseStoredSession(JSON.stringify({ access_token: 'a' }))).toBeNull()
     expect(parseStoredSession(JSON.stringify({ refresh_token: 'r' }))).toBeNull()
+  })
+})
+
+import { deserialize, serialize } from './offline'
+describe('saved copy keeps Map and Set', () => {
+  it('round trips nested Maps and Sets', () => {
+    const data = { a: new Map([['x', { n: 1 }]]), b: { ids: new Set(['p', 'q']) }, c: [1, 2] }
+    const back = deserialize(serialize(data)) as typeof data
+    expect(back.a instanceof Map && back.a.get('x')).toEqual({ n: 1 })
+    expect(back.b.ids instanceof Set && back.b.ids.has('q')).toBe(true)
+    expect(back.c).toEqual([1, 2])
   })
 })

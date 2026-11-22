@@ -1,7 +1,7 @@
 import { Link, useOutletContext } from 'react-router-dom'
 import type { Ctx } from '../components/ProjectLayout'
 import { Badge } from '../components/ui'
-import { useBreakdown } from '../lib/breakdown'
+import { hasBreakdownText, useBreakdown } from '../lib/breakdown'
 import { useCallSheets, canEditSheets } from '../lib/callsheets'
 import { isOwner, levelFor, useScenes } from '../lib/project'
 import { dayEntries, formatDate, toIso, useScheduleData } from '../lib/schedule'
@@ -13,7 +13,7 @@ export default function Overview() {
   const { b, joinPending, accessPending } = useOutletContext<Ctx>()
   const pid = b.project.id
   const scenes = useScenes(pid)
-  const tagged = (useBreakdown(pid).data?.items.length ?? 0) > 0
+  const tagged = hasBreakdownText(useBreakdown(pid).data?.forms ?? new Map())
   const active = scenes.data?.filter((s) => s.status === 'active').length ?? 0
   const total = scenes.data?.length ?? 0
   const people = b.people.filter((p) => !p.former).length
@@ -33,7 +33,7 @@ export default function Overview() {
   // anything waiting for this person
   const notes: { key: string; text: string; to: string }[] = []
   if (joinPending > 0) notes.push({ key: 'join', text: `${joinPending} ${joinPending === 1 ? 'request to join' : 'requests to join'} waiting for you`, to: 'team' })
-  if (accessPending > 0) notes.push({ key: 'access', text: `${accessPending} ${accessPending === 1 ? 'request' : 'requests'} for page access waiting for you`, to: 'team' })
+  if (accessPending > 0) notes.push({ key: 'access', text: `${accessPending} ${accessPending === 1 ? 'request' : 'requests'} for a department waiting for you`, to: 'team' })
   if (isOwner(b) && !b.project.script_locked && total > 0 && (people > 1 || tagged)) notes.push({ key: 'lock', text: 'Consider locking the script so scene numbers stay fixed', to: 'script' })
 
   return (
@@ -60,7 +60,7 @@ export default function Overview() {
         {!seesSchedule
           ? <p className="lb-caption">The schedule is not open to your team. The admin can change this in Team and access.</p>
           : upcoming.length === 0
-            ? <p className="lb-caption">{(sched?.schedules.length ?? 0) ? 'Nothing is scheduled from today on. Place scenes on a shoot day in Schedule.' : 'No schedule yet.'}</p>
+            ? <p className="lb-caption">{(sched?.schedules.length ?? 0) ? 'Nothing is scheduled from today on. Place scenes on a shoot day in Schedule.' : 'No block yet.'}</p>
             : upcoming.map((d) => {
               const sheet = sheets?.sheets.get(d.id)
               const ready = Boolean(sheet && sheet.rev_no > 0)

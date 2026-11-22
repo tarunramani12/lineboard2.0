@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { AccessRequestsPanel, ScheduleDrafts } from '../components/AccessRequests'
+import { DepartmentRequestsPanel, ScheduleDrafts } from '../components/AccessRequests'
 import { useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Ctx } from '../components/ProjectLayout'
-import { Badge, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
+import { Badge, Choice, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
+import { canEditCrewFor } from '../lib/castcrew'
 import { friendlyError } from '../lib/errors'
 import { kickEmail } from '../lib/email'
 import { usePendingJoinRequests, type PendingJoinRequest } from '../lib/joinRequests'
 import {
-  hodTeamIds, isOwner, isOwnerOrAdmin, useInvitesAndCodes, useScenes, type Bundle, type PersonRow,
+  hodTeamIds, isOwner, isOwnerOrAdmin, roleOf, useInvitesAndCodes, useScenes, type Bundle, type PersonRow,
 } from '../lib/project'
 import { SECTION_KEYS, SECTION_LABELS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
@@ -30,7 +31,7 @@ export default function TeamAccess() {
   const { b, pid } = useOutletContext<Ctx>()
   const admin = isOwnerOrAdmin(b)
   const myHod = hodTeamIds(b)
-  const teams = admin ? b.teams : b.teams.filter((t) => myHod.includes(t.id))
+  const teams = (admin ? b.teams : b.teams.filter((t) => myHod.includes(t.id))).filter((t) => t.role_tag !== 'admin')
   const ic = useInvitesAndCodes(pid, teams.map((t) => t.id), true)
 
   if (teams.length === 0) {
@@ -46,13 +47,73 @@ export default function TeamAccess() {
   return (
     <>
       <PageHeader title="Team and access" info={<span>{teams.length} {teams.length === 1 ? 'team' : 'teams'}</span>} />
+      {admin && <InviteByEmail b={b} pid={pid} />}
       <JoinRequests pid={pid} />
-      <AccessRequestsPanel b={b} pid={pid} />
+      <DepartmentRequestsPanel b={b} pid={pid} />
       {teams.map((t) => <TeamCard key={t.id} team={t} b={b} pid={pid} invites={ic.data?.invites ?? []} codes={ic.data?.codes ?? []} />)}
       {admin && <Matrix b={b} pid={pid} />}
       {admin && <ScriptSharing b={b} pid={pid} />}
       {admin && <ScheduleDrafts b={b} pid={pid} />}
     </>
+  )
+}
+
+/** The only way to add someone by email (the owner's rule): the email address, the department and the role are all required. */
+function InviteByEmail({ b, pid }: { b: Bundle; pid: string }) {
+  const refresh = useRefresh(pid)
+  const act = useAction()
+  const departments = b.teams.filter((t) => t.role_tag !== 'acting' && t.role_tag !== 'admin')
+  const roles = useQuery({
+    queryKey: ['team-roles', pid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('team_roles').select('*').eq('project_id', pid)
+      if (error) throw error
+      return data as { id: string; team_id: string; name: string }[]
+    },
+  })
+  const [email, setEmail] = useState('')
+  const [dept, setDept] = useState('')
+  const [role, setRole] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const options = (roles.data ?? []).filter((r) => r.team_id === dept).map((r) => r.name).sort((x, y) => x.localeCompare(y))
+  const ready = email.trim() !== '' && dept !== '' && role.trim() !== ''
+  async function send(e: FormEvent) {
+    e.preventDefault()
+    setNote(null)
+    const ok = await act.run(async () => {
+      const { data, error } = await supabase.rpc('appoint_head', { pid, email_in: email.trim().toLowerCase(), tid: dept, role_in: role.trim() })
+      if (error) throw error
+      if (data !== 'added') kickEmail()
+      setNote(data === 'added' ? 'That person is already on the project. They are now head of the department with that role.' : 'Invited. They become head of the department with that role when they sign in with that address.')
+      return true
+    }, friendlyError)
+    if (ok) { setEmail(''); setRole(''); void roles.refetch(); refresh() }
+  }
+  return (
+    <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Invite by email">
+      <h2 className="lb-heading" style={{ margin: 0 }}>Invite by email</h2>
+      <p className="lb-caption">Heads of department are the only people added by email. Everyone else joins with a join code. Give the email address, the department and the role; all three are needed. Someone already on the project becomes head at once. They get an email with the invitation; they need to sign up or sign in with that address.</p>
+      <form className="lb-stack" onSubmit={send}>
+        <div className="lb-shotgrid">
+          <Field label="Email address" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <div className="lb-field">
+            <label htmlFor="inv-dept">Department</label>
+            <select id="inv-dept" className="lb-input" required value={dept} onChange={(e) => { setDept(e.target.value); setRole('') }}>
+              <option value="">Choose a department</option>
+              {departments.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="lb-field">
+          <label htmlFor="inv-role">Role</label>
+          <Choice id="inv-role" noun="role" value={role} options={options} disabled={!dept} maxLength={120} emptyLabel="Choose a role" onChange={setRole} />
+          <span className="lb-caption">{dept ? 'A role of the department, or add a new one.' : 'Choose the department first.'}</span>
+        </div>
+        {act.error && <p className="lb-error" role="alert">{act.error}</p>}
+        {note && <p className="lb-caption" role="status">{note}</p>}
+        <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={act.busy || !ready}>{act.busy ? 'Inviting' : 'Invite'}</button></div>
+      </form>
+    </section>
   )
 }
 
@@ -62,9 +123,9 @@ function JoinRequests({ pid }: { pid: string }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const list = q.data ?? []
-  async function decide(r: PendingJoinRequest, approve: boolean) {
+  async function decide(r: PendingJoinRequest, approve: boolean, give: 'read' | 'write' = 'read') {
     setBusy(r.id); setError(null)
-    const { error: e } = await supabase.rpc('decide_join_request', { rid: r.id, approve })
+    const { error: e } = await supabase.rpc('decide_join_request', { rid: r.id, approve, give })
     setBusy(null)
     if (e) setError(friendlyError(e)); else kickEmail()
     for (const k of ['join-requests', 'project', 'castcrew', 'invites-codes']) void qc.invalidateQueries({ queryKey: [k, pid] })
@@ -85,7 +146,8 @@ function JoinRequests({ pid }: { pid: string }) {
                 <span className="lb-caption">Asks to join {r.team_name}{r.role ? ` as ${r.role}` : ''} on {fmt(r.created_at)}. {r.has_hod ? `The head of ${r.team_name} or the admin decides.` : `${r.team_name} has no head of department, so an admin decides.`}</span>
               </span>
               <span className="lb-row">
-                <button className="lb-btn lb-btn--primary lb-btn--sm" disabled={busy === r.id} onClick={() => void decide(r, true)}>Approve</button>
+                <button className="lb-btn lb-btn--primary lb-btn--sm" disabled={busy === r.id} onClick={() => void decide(r, true, 'read')}>Approve Read</button>
+                <button className="lb-btn lb-btn--sm" disabled={busy === r.id} onClick={() => void decide(r, true, 'write')}>Approve Read, Write</button>
                 <button className="lb-btn lb-btn--sm" disabled={busy === r.id} onClick={() => void decide(r, false)}>Decline</button>
               </span>
             </li>
@@ -101,9 +163,87 @@ function Chips({ p, b, teamId }: { p: PersonRow; b: Bundle; teamId: string }) {
   return (
     <span className="lb-row" style={{ gap: 4 }}>
       {p.role !== 'member' && <Badge kind="revised">Admin</Badge>}
-      {link?.is_hod && <Badge kind="plain">HOD</Badge>}
-      {link && !link.is_hod && link.can_edit && <Badge kind="plain">Edit access</Badge>}
+      {link && roleOf(b, link) && <Badge kind="plain">{roleOf(b, link)}</Badge>}
+      {link && !link.is_hod && <Badge kind="plain">{link.can_edit ? 'Read, Write' : 'Read'}</Badge>}
     </span>
+  )
+}
+
+/** The roles of a department: what the Cast and crew list offers when this department is chosen. */
+function TeamRoles({ team, b, pid }: { team: Team; b: Bundle; pid: string }) {
+  const qc = useQueryClient()
+  const roles = useQuery({
+    queryKey: ['team-roles', pid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('team_roles').select('*').eq('project_id', pid)
+      if (error) throw error
+      return data as { id: string; team_id: string; name: string }[]
+    },
+  })
+  const mine = (roles.data ?? []).filter((r) => r.team_id === team.id).sort((a, z) => a.name.localeCompare(z.name))
+  const canEdit = isOwnerOrAdmin(b) || canEditCrewFor(b, team.id)
+  const [name, setName] = useState('')
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const act = useAction()
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['team-roles', pid] }); void qc.invalidateQueries({ queryKey: ['castcrew', pid] }) }
+  async function add(e: FormEvent) {
+    e.preventDefault()
+    await act.run(async () => {
+      const { error } = await supabase.from('team_roles').insert({ project_id: pid, team_id: team.id, name: name.trim() })
+      if (error) throw error
+      setName(''); refresh()
+    }, (e) => /duplicate|unique/i.test(String((e as { message?: string })?.message)) ? 'A role with that name already exists in this project.' : friendlyError(e))
+  }
+  async function rename() {
+    if (!renaming) return
+    await act.run(async () => {
+      const { error } = await supabase.from('team_roles').update({ name: renaming.name.trim() }).eq('id', renaming.id)
+      if (error) throw error
+      setRenaming(null); refresh()
+    }, (e) => /duplicate|unique/i.test(String((e as { message?: string })?.message)) ? 'A role with that name already exists in this project.' : friendlyError(e))
+  }
+  async function remove(id: string) {
+    await act.run(async () => {
+      const { error } = await supabase.from('team_roles').delete().eq('id', id)
+      if (error) throw error
+      refresh()
+    }, (e) => /still have this role/i.test(String((e as { message?: string })?.message)) ? 'People still have this role. Change their role in Cast and crew first.' : friendlyError(e))
+  }
+  return (
+    <div className="lb-section-pad lb-stack" style={{ borderTop: '1px solid var(--rule)' }}>
+      <h3 className="lb-heading" style={{ margin: 0 }}>Roles in {team.name}</h3>
+      <p className="lb-caption">The roles you can choose for a person in this department. Choosing a role puts a person in its department.</p>
+      {mine.length === 0 && <p className="lb-caption">No roles yet.</p>}
+      <ul className="lb-unlist">
+        {mine.map((r) => (
+          <li key={r.id} className="lb-row" style={{ minHeight: 44, justifyContent: 'space-between', gap: 8 }}>
+            {renaming?.id === r.id ? (
+              <span className="lb-row" style={{ flex: 1 }}>
+                <input className="lb-input" autoFocus aria-label={`Rename ${r.name}`} value={renaming.name} maxLength={120} onChange={(e) => setRenaming({ id: r.id, name: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void rename() } else if (e.key === 'Escape') setRenaming(null) }} />
+                <button type="button" className="lb-btn lb-btn--sm" disabled={!renaming.name.trim() || act.busy} onClick={() => void rename()}>Save</button>
+                <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" onClick={() => setRenaming(null)}>Cancel</button>
+              </span>
+            ) : (
+              <>
+                <span>{r.name}</span>
+                {canEdit && <span className="lb-row">
+                  <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" aria-label={`Rename ${r.name}`} onClick={() => setRenaming({ id: r.id, name: r.name })}>Rename</button>
+                  <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" aria-label={`Remove ${r.name}`} disabled={act.busy} onClick={() => void remove(r.id)}>Remove</button>
+                </span>}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {act.error && <p className="lb-error" role="alert">{act.error}</p>}
+      {canEdit && (
+        <form className="lb-row" onSubmit={add}>
+          <input className="lb-input" style={{ flex: 1, minWidth: 0 }} aria-label={`New role in ${team.name}`} placeholder="New role" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+          <button className="lb-btn" disabled={!name.trim() || act.busy}>Add role</button>
+        </form>
+      )}
+    </div>
   )
 }
 
@@ -115,8 +255,6 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
   const candidates = b.people.filter((p) => !p.former && !links.some((l) => l.member_id === p.id))
   const [managing, setManaging] = useState<PersonRow | null>(null)
   const [addId, setAddId] = useState('')
-  const [email, setEmail] = useState('')
-  const [asHod, setAsHod] = useState(false)   // an admin chooses head of department or member for each invite
   const [days, setDays] = useState('14')
   const [copied, setCopied] = useState<string | null>(null)
   const add = useAction(), inv = useAction(), code = useAction()
@@ -126,14 +264,6 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
       const { error } = await supabase.from('member_teams').insert({ member_id: addId, team_id: team.id })
       if (error) throw error
       setAddId(''); refresh()
-    }, friendlyError)
-  }
-  async function invite(e: FormEvent) {
-    e.preventDefault()
-    await inv.run(async () => {
-      const { error } = await supabase.from('invites').insert({ project_id: pid, team_id: team.id, email: email.trim().toLowerCase(), invited_by: b.me.account_id, is_hod: admin && asHod })
-      if (error) throw error
-      setEmail(''); setAsHod(false); refresh()
     }, friendlyError)
   }
   async function newCode() {
@@ -157,6 +287,7 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
 
   const myCodes = codes.filter((c) => c.team_id === team.id).sort((a, z) => z.created_at.localeCompare(a.created_at))
   const myInvites = invites.filter((i) => i.team_id === team.id)
+  const hasHead = team.role_tag === 'acting' || links.some((l) => l.is_hod)
   const now = Date.now()
 
   return (
@@ -164,11 +295,10 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
       <div className="lb-section-pad lb-spread" style={{ borderBottom: '1px solid var(--rule)' }}>
         <h2 className="lb-heading">{team.name}</h2>
         <span className="lb-row">
-          {team.is_ad_team && <Badge kind="plain">AD team</Badge>}
           <span className="lb-caption">{members.length} {members.length === 1 ? 'person' : 'people'}</span>
         </span>
       </div>
-      {members.length === 0 && <div className="lb-section-pad"><EmptyState title="Nobody on this team yet">Share a join code or send an invite below.</EmptyState></div>}
+      {members.length === 0 && <div className="lb-section-pad"><EmptyState title="Nobody on this team yet">Invite the head of department by email; join codes follow.</EmptyState></div>}
       {members.map((p) => (
         <div key={p.id} className="lb-tr is-click" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }} {...rowOpen(() => setManaging(p))}>
           <button type="button" className="lb-shotdesc lb-body-strong" style={{ overflowWrap: 'anywhere' }} onClick={() => setManaging(p)} aria-label={`Manage ${p.name}`}>{p.name}</button>
@@ -186,6 +316,12 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
         </div>
       )}
 
+      {!hasHead ? (
+        <div className="lb-section-pad lb-stack" style={{ borderTop: '1px solid var(--rule)' }}>
+          <span className="lb-label">Join codes</span>
+          <p className="lb-caption">Join codes for {team.name} appear once its head of department has joined. Invite the head by email first.</p>
+        </div>
+      ) : (
       <div className="lb-section-pad lb-stack" style={{ borderTop: '1px solid var(--rule)' }}>
         <div className="lb-spread">
           <span className="lb-label">Join codes</span>
@@ -217,33 +353,22 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
           )
         })}
       </div>
+      )}
 
       <div className="lb-section-pad lb-stack" style={{ borderTop: '1px solid var(--rule)' }}>
-        <span className="lb-label">Email invites</span>
-        <form className="lb-row" onSubmit={invite} style={{ alignItems: 'flex-end' }}>
-          <div style={{ flex: 1, minWidth: 200 }}><Field label="Email address" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-          {admin && (
-            <div className="lb-field" style={{ minWidth: 190 }}>
-              <label htmlFor={'inv-role-' + team.id}>Joins as</label>
-              <select id={'inv-role-' + team.id} className="lb-input" value={asHod ? 'hod' : 'member'} onChange={(e) => setAsHod(e.target.value === 'hod')}>
-                <option value="member">Member</option>
-                <option value="hod">Head of department</option>
-              </select>
-            </div>
-          )}
-          <button className="lb-btn" disabled={inv.busy || !email.trim()}>Invite</button>
-        </form>
-        <p className="lb-caption">An invite is tied to one address. When that person signs up or signs in with it, they land in {team.name}. Sending the email itself is not built yet, so tell them to sign up with this address.</p>
+        <span className="lb-label">Waiting invitations</span>
+        {myInvites.length === 0 && <p className="lb-caption">No one is invited to {team.name}. The admin invites people by email from the form at the top.</p>}
         {inv.error && <p className="lb-error" role="alert">{inv.error}</p>}
         {myInvites.map((i) => (
           <div key={i.id} className="lb-row" style={{ justifyContent: 'space-between' }}>
-            <span>{i.email} <span className="lb-caption">· {i.is_hod ? 'head of department · ' : ''}waiting · expires {fmt(i.expires_at)}</span></span>
+            <span>{i.email} <span className="lb-caption">· {i.role_id && b.roleNames?.[i.role_id] ? b.roleNames[i.role_id] + ' · ' : ''}waiting · expires {fmt(i.expires_at)}</span></span>
             <button className="lb-btn lb-btn--sm" onClick={() => patch('invites', i.id, 'delete')}>Cancel invite</button>
           </div>
         ))}
       </div>
 
       {managing && <PersonDialog p={managing} team={team} b={b} pid={pid} onClose={() => setManaging(null)} admin={admin} />}
+      <TeamRoles team={team} b={b} pid={pid} />
       {admin && (
         <div className="lb-section-pad" style={{ borderTop: '1px solid var(--rule)' }}>
           <AdToggle team={team} pid={pid} />
@@ -259,15 +384,6 @@ function AdToggle({ team, pid }: { team: Team; pid: string }) {
   return (
     <>
     <div className="lb-row">
-      <button className="lb-btn lb-btn--sm" disabled={act.busy} onClick={() => act.run(async () => {
-        const { error } = await supabase.from('teams').update({ is_ad_team: !team.is_ad_team }).eq('id', team.id)
-        if (error) throw error
-        refresh()
-      }, friendlyError)}>{team.is_ad_team ? 'Not the AD team' : 'Mark as the AD team'}</button>
-      <span className="lb-caption">The AD team publishes call sheets and changes shot status, through the people its head of department gives edit access.</span>
-      {act.error && <span className="lb-error" role="alert">{act.error}</span>}
-    </div>
-    <div className="lb-row">
       <label className="lb-row" htmlFor={`rt-${team.id}`}>Works as
         <select id={`rt-${team.id}`} className="lb-input" style={{ width: 'auto' }} value={team.role_tag ?? ''} disabled={act.busy} onChange={(e) => act.run(async () => {
           const { error } = await supabase.from('teams').update({ role_tag: e.target.value || null }).eq('id', team.id)
@@ -279,11 +395,12 @@ function AdToggle({ team, pid }: { team: Team; pid: string }) {
           <option value="camera">Camera (owns the format by default)</option>
           <option value="direction">Direction</option>
           <option value="art">Art (default for props)</option>
-          <option value="vfx">VFX (edits VFX required)</option>
-          <option value="sound">Sound (edits sound effects required)</option>
+          <option value="vfx">VFX</option>
+          <option value="sound">Sound</option>
         </select>
       </label>
       <span className="lb-caption">Rules follow this role, not the team name, so you can rename the team.</span>
+      {act.error && <span className="lb-error" role="alert">{act.error}</span>}
     </div>
     </>
   )
@@ -301,15 +418,15 @@ function PersonDialog({ p, team, b, pid, onClose, admin }: { p: PersonRow; team:
   }
   return (
     <Dialog title={p.name} onClose={onClose}>
-      <p>{team.name}. {p.role === 'owner' ? 'Admin of the project.' : p.role === 'admin' ? 'Admin: sees and edits everything except deleting the project.' : link.is_hod ? 'Head of department.' : link.can_edit ? 'Has edit access in this team.' : 'Read-only member.'}</p>
+      <p>{team.name}. {p.role === 'owner' ? 'Admin of the project.' : p.role === 'admin' ? 'Admin: sees and edits everything except deleting the project.' : link.is_hod ? 'Head of department. Read, Write.' : link.can_edit ? 'Read, Write in this department.' : 'Read in this department.'}</p>
       {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       <div className="lb-stack">
         {!link.is_hod && p.role === 'member' && (
           <button className="lb-btn" disabled={act.busy} onClick={() => go(() => supabase.from('member_teams').update({ can_edit: !link.can_edit }).eq('member_id', p.id).eq('team_id', team.id))}>
-            <Icon name="pencil" /> {link.can_edit ? 'Remove edit access' : 'Give edit access'}
+            <Icon name="pencil" /> {link.can_edit ? 'Change to Read' : 'Change to Read, Write'}
           </button>
         )}
-        {link.can_edit || link.is_hod ? <p className="lb-caption">Edit access lets this person change the sections your team can edit.</p> : <p className="lb-caption">Giving edit access lets them change the sections this team can edit. They stay read-only everywhere else.</p>}
+        {link.can_edit || link.is_hod ? <p className="lb-caption">Read, Write lets this person change what this department owns, on the pages the department can edit.</p> : <p className="lb-caption">Read lets them see what this department can see. Read, Write also lets them change what the department owns. They stay read only everywhere else.</p>}
         {admin && p.role === 'member' && (
           <button className="lb-btn" disabled={act.busy} onClick={() => go(() => supabase.from('member_teams').update({ is_hod: !link.is_hod }).eq('member_id', p.id).eq('team_id', team.id))}>
             {link.is_hod ? 'Remove as head of department' : 'Make head of department'}
@@ -360,14 +477,14 @@ function Matrix({ b, pid }: { b: Bundle; pid: string }) {
     <section className="lb-box">
       <div className="lb-section-pad lb-stack">
         <h2 className="lb-heading">What each team can see</h2>
-        <p className="lb-caption">None hides the section's contents, View lets the team read it, Edit lets the head of department and people they give edit access change it. Everyone always sees scene numbers and headings.</p>
+        <p className="lb-caption">None hides the section's contents, View lets the team read it, Edit lets the head of department and people they give Read, Write change it. Everyone always sees scene numbers and headings.</p>
         {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       </div>
       <div className="lb-scroll-x">
         <div className="lb-matrix" style={{ gridTemplateColumns: cols }}>
           <div className="lb-mh">Team</div>
           {SECTION_KEYS.map((k) => <div key={k} className="lb-mh">{SECTION_LABELS[k]}</div>)}
-          {b.teams.map((t) => (
+          {b.teams.filter((t) => t.role_tag !== 'admin').map((t) => (
             <div key={t.id} style={{ display: 'contents' }}>
               <div className="lb-body-strong">{t.name}</div>
               {SECTION_KEYS.map((k) => {
@@ -417,18 +534,6 @@ function ScriptSharing({ b, pid }: { b: Bundle; pid: string }) {
   const [mode, setMode] = useState<SceneAccessMode>('none')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const act = useAction()
-  const [tagTeam, setTagTeam] = useState('')
-  const [tagNote, setTagNote] = useState<string | null>(null)
-  /** One step: tick every scene this team is tagged on in the breakdown. */
-  async function addTagged() {
-    setTagNote(null)
-    const { data, error } = await supabase.from('breakdown_items').select('scene_id').eq('project_id', pid).or(`team_id.eq.${tagTeam},ref_team_id.eq.${tagTeam}`)
-    if (error) { act.setError(friendlyError(error)); return }
-    const ids = [...new Set((data ?? []).map((r) => r.scene_id as string))]
-    setPicked((cur) => new Set([...cur, ...ids]))
-    setTagNote(ids.length ? `${ids.length} ${ids.length === 1 ? 'scene' : 'scenes'} picked.` : 'That team is not tagged on any scene yet.')
-  }
-
   function open(p: PersonRow) {
     setWho(p); act.setError(null)
     setMode(q.data?.mode.get(p.id) ?? 'none')
@@ -477,16 +582,6 @@ function ScriptSharing({ b, pid }: { b: Bundle; pid: string }) {
               <button key={v} type="button" className="lb-choice" role="radio" aria-checked={mode === v} onClick={() => setMode(v)}>{l}</button>
             ))}
           </div>
-          {mode === 'selected' && (
-            <div className="lb-row">
-              <select className="lb-input" style={{ width: 'auto' }} aria-label="Pick every scene a team is tagged on" value={tagTeam} onChange={(e) => setTagTeam(e.target.value)}>
-                <option value="">Scenes tagged in the breakdown by…</option>
-                {b.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-              <button type="button" className="lb-btn lb-btn--sm" disabled={!tagTeam} onClick={addTagged}>Pick these scenes</button>
-              {tagNote && <span className="lb-caption" role="status">{tagNote}</span>}
-            </div>
-          )}
           {mode === 'selected' && (
             <div className="lb-stack" style={{ maxHeight: 240, overflowY: 'auto' }}>
               {(scenes.data ?? []).length === 0 && <p className="lb-caption">There are no scenes to pick yet.</p>}

@@ -3,20 +3,22 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, useMedia, type Ctx } from '../components/ProjectLayout'
 import { Badge, Choice, EmptyState, Icon, SwipeRow, rowOpen, Dialog } from '../components/ui'
-import { AvailabilityTab, CostsTab, PhotosTab, ScenesTab } from '../components/LocationTabs'
+import { AvailabilityTab, PhotosTab, ScenesTab } from '../components/LocationTabs'
+import { ScenePicker } from '../components/ScenePicker'
+import { sceneChoices } from '../lib/props'
 import { friendlyError } from '../lib/errors'
 import { isOwnerOrAdmin, levelFor, useScenes } from '../lib/project'
-import { canSeeCosts } from '../lib/items'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
 import { buildReportPdf, fileSafe } from '../lib/reportPdf'
 import { locationsReport } from '../lib/reports'
 import { SECTIONS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
 import { MET_CREDIT, useWeather, withinForecast } from '../lib/weather'
 import {
-  KIND_DEFAULTS, PERMIT_LABEL, PICKABLE, STATUSES, STATUS_LABEL, canSeeLocationContacts, costTotals, googleMapsUrl, openInMapsUrl, removeLocationFolder,
-  searchAddress, totalsText, useLocations, type Found, type Loc, type LocContact, type LocLink, type LocStatus, type LocationsData, type PermitStatus,
+  KIND_DEFAULTS, PICKABLE, STATUSES, STATUS_LABEL, canSeeLocationContacts, googleMapsUrl, openInMapsUrl, removeLocationFolder,
+  searchAddress, useLocationUrls, useLocations, type Found, type Loc, type LocContact, type LocLink, type LocStatus, type LocationsData, type PermitStatus,
 } from '../lib/locations'
 
 const LocationMap = lazy(() => import('../components/LocationMap'))
@@ -25,13 +27,13 @@ const errText = (e: unknown) => (e instanceof Error && !('code' in e) ? e.messag
 interface Draft {
   name: string; kind: string; int_ext: Loc['int_ext']; status: LocStatus; address: string; lat: number | null; lng: number | null
   parking: string; access_restrictions: string; hospital: string; permit_required: boolean; permit_status: PermitStatus; permit_no: string
-  agreement_signed: boolean; notes: string; links: LocLink[]
+  notes: string; links: LocLink[]
   c_name: string; c_role: string; c_phone: string; c_email: string
 }
 const draftFrom = (l: Loc | null, c: LocContact | undefined): Draft => ({
   name: l?.name ?? '', kind: l?.kind ?? '', int_ext: l?.int_ext ?? '', status: l?.status ?? 'idea', address: l?.address ?? '', lat: l?.lat ?? null, lng: l?.lng ?? null,
   parking: l?.parking ?? '', access_restrictions: l?.access_restrictions ?? '', hospital: l?.hospital ?? '', permit_required: l?.permit_required ?? false,
-  permit_status: l?.permit_status ?? 'none', permit_no: l?.permit_no ?? '', agreement_signed: l?.agreement_signed ?? false, notes: l?.notes ?? '', links: l?.links ?? [],
+  permit_status: l?.permit_status ?? 'none', permit_no: l?.permit_no ?? '', notes: l?.notes ?? '', links: l?.links ?? [],
   c_name: c?.name ?? '', c_role: c?.role ?? '', c_phone: c?.phone ?? '', c_email: c?.email ?? '',
 })
 
@@ -58,10 +60,10 @@ function ForecastPanel({ lat, lng }: { lat: number | null; lng: number | null })
   )
 }
 
-type Tab = 'details' | 'scenes' | 'photos' | 'dates' | 'costs'
+type Tab = 'details' | 'scenes' | 'photos' | 'dates'
 
-function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, onSaved }: {
-  loc: Loc | null; data: LocationsData; canEdit: boolean; seeContacts: boolean; seeCosts: boolean; onClose: () => void; onSaved: (id: string) => void
+function LocationDialog({ loc, data, canEdit, seeContacts, startTab, onClose, onSaved }: {
+  loc: Loc | null; data: LocationsData; canEdit: boolean; seeContacts: boolean; startTab?: Tab; onClose: () => void; onSaved: (id: string) => void
 }) {
   const { pid } = useOutletContext<Ctx>()
   const qc = useQueryClient()
@@ -69,7 +71,10 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
   const contact = loc ? data.contacts.get(loc.id) : undefined
   const [d, setD] = useState<Draft>(() => draftFrom(loc, contact))
   const [id, setId] = useState<string | null>(loc?.id ?? null)
-  const [tab, setTab] = useState<Tab>('details')
+  const [tab, setTab] = useState<Tab>(startTab ?? 'details')
+  // scenes picked while the location is still new are saved together with it
+  const [pendingPick, setPendingPick] = useState<Set<string>>(new Set())
+  const [pendingAll, setPendingAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [found, setFound] = useState<Found[] | null>(null)
@@ -94,15 +99,17 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
         const { data: row, error: e } = await supabase.from('locations').insert({
           project_id: pid, name: d.name.trim(), kind: d.kind, int_ext: d.int_ext, status: d.status === 'locked' ? 'idea' : d.status, address: d.address.trim(), lat: d.lat, lng: d.lng,
           parking: d.parking, access_restrictions: d.access_restrictions, hospital: d.hospital, permit_required: d.permit_required, permit_status: d.permit_status,
-          permit_no: d.permit_no.trim(), agreement_signed: d.agreement_signed, notes: d.notes, links,
+          permit_no: d.permit_no.trim(),          notes: d.notes, links,
         }).select('id').single()
         if (e) throw e
         lid = row.id as string; setId(lid)
+        if (pendingAll) { const { error: e2 } = await supabase.from('locations').update({ all_scenes: true }).eq('id', lid); if (e2) throw e2 }
+        if (pendingPick.size) { const { error: e3 } = await supabase.from('location_scenes').insert([...pendingPick].map((scene_id) => ({ location_id: lid, scene_id, project_id: pid, rank: 'first' }))); if (e3) throw e3 }
       } else {
         const patch = locked ? { notes: d.notes } : {
           name: d.name.trim(), kind: d.kind, int_ext: d.int_ext, status: d.status, address: d.address.trim(), lat: d.lat, lng: d.lng, parking: d.parking,
           access_restrictions: d.access_restrictions, hospital: d.hospital, permit_required: d.permit_required, permit_status: d.permit_status, permit_no: d.permit_no.trim(),
-          agreement_signed: d.agreement_signed, notes: d.notes, links,
+          notes: d.notes, links,
         }
         const { data: rows, error: e } = await supabase.from('locations').update(patch).eq('id', lid).eq('updated_at', (current ?? loc).updated_at).select('id')
         if (e) throw e
@@ -150,7 +157,7 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
   }
 
   const kinds = useMemo(() => [...KIND_DEFAULTS, ...new Set(data.locs.map((l) => l.kind).filter((k) => k && !KIND_DEFAULTS.includes(k)))], [data.locs])
-  const tabs: [Tab, string][] = [['details', 'Details'], ['scenes', 'Scenes'], ['photos', 'Photos'], ['dates', 'Availability'], ...(seeCosts ? [['costs', 'Costs'] as [Tab, string]] : [])]
+  const tabs: [Tab, string][] = [['details', 'Details'], ['scenes', 'Scenes'], ['photos', 'Photos'], ['dates', 'Availability']]
   const field = (fid: string, text: string, node: React.ReactNode, hint?: string) => <div className="lb-field"><label htmlFor={fid}>{text}</label>{node}{hint && <span className="lb-caption">{hint}</span>}</div>
   const tabProps = current ? { loc: current, data, canEdit, pid, refresh } : null
 
@@ -161,7 +168,7 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
           <span className="lb-row">{locked && <Badge kind="locked">Locked</Badge>}</span>
         </div>
         <div className="lb-seg lb-tabs" role="group" aria-label="Sections of this location">
-          {tabs.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} aria-current={tab === k ? 'true' : undefined} disabled={k !== 'details' && !loc} onClick={() => setTab(k)}>{l}</button>)}
+          {tabs.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} aria-current={tab === k ? 'true' : undefined} disabled={!loc && k !== 'details' && k !== 'scenes'} onClick={() => setTab(k)}>{l}</button>)}
         </div>
 
         {tab === 'details' && (
@@ -176,7 +183,7 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
               {field('lc-status', 'Status', locked
                 ? <span className="lb-input lb-input--ro">{STATUS_LABEL.locked}</span>
                 : <select id="lc-status" className="lb-input" value={d.status} disabled={dis} onChange={(e) => set('status', e.target.value as LocStatus)}>{PICKABLE.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>,
-                locked ? undefined : 'Use Lock location when the deal is agreed.')}
+                locked ? undefined : 'Use Lock location when this location is decided.')}
             </div>
             {field('lc-addr', 'Address', (
               <span className="lb-row" style={{ flexWrap: 'nowrap' }}>
@@ -210,14 +217,10 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
                 {d.hospital.trim() && <a className="lb-btn lb-btn--sm" href={googleMapsUrl(d.hospital.trim())} target="_blank" rel="noopener noreferrer">Open in Maps</a>}
               </span>
             ), 'Printed on every call sheet that uses this location, with a link that opens in maps.')}
-            <div className="lb-shotgrid">
-              <div className="lb-field"><span className="lb-label">Permit</span>
-                <label className="lb-check"><input type="checkbox" checked={d.permit_required} disabled={dis} onChange={(e) => set('permit_required', e.target.checked)} /> A permit is needed</label></div>
-              {d.permit_required && field('lc-ps', 'Permit status', <select id="lc-ps" className="lb-input" value={d.permit_status} disabled={dis} onChange={(e) => set('permit_status', e.target.value as PermitStatus)}>{(Object.keys(PERMIT_LABEL) as PermitStatus[]).map((p) => <option key={p} value={p}>{PERMIT_LABEL[p]}</option>)}</select>)}
+            <div className="lb-field"><span className="lb-label">Permit</span>
+              <label className="lb-check"><input type="checkbox" checked={d.permit_required} disabled={dis} onChange={(e) => { set('permit_required', e.target.checked); if (!e.target.checked) set('permit_status', 'none') }} /> A permit is needed</label>
+              {d.permit_required && <label className="lb-check"><input type="checkbox" checked={d.permit_status === 'approved'} disabled={dis} onChange={(e) => set('permit_status', e.target.checked ? 'approved' : 'none')} /> The permit is approved</label>}
             </div>
-            {d.permit_required && field('lc-pn', 'Permit number', <input id="lc-pn" className="lb-input" value={d.permit_no} maxLength={60} disabled={dis} onChange={(e) => set('permit_no', e.target.value)} />)}
-            <div className="lb-field"><span className="lb-label">Agreement</span>
-              <label className="lb-check"><input type="checkbox" checked={d.agreement_signed} disabled={dis} onChange={(e) => set('agreement_signed', e.target.checked)} /> The location agreement is signed</label></div>
             {seeContacts && (
               <>
                 <div className="lb-shotgrid">
@@ -245,13 +248,16 @@ function LocationDialog({ loc, data, canEdit, seeContacts, seeCosts, onClose, on
             {field('lc-notes', 'Notes', <textarea id="lc-notes" className="lb-input lb-textarea" rows={4} value={d.notes} maxLength={3000} disabled={!canEdit || busy} onChange={(e) => set('notes', e.target.value)} />, 'Power, sun direction, noise, anything the crew should know.')}
           </>
         )}
+        {tab === 'scenes' && !loc && (
+          <ScenePicker options={sceneChoices((sq.data ?? []).filter((x) => x.status === 'active'))} picked={pendingPick} allScenes={pendingAll} disabled={!canEdit}
+            onChange={(p, all) => { setPendingPick(p); setPendingAll(all) }} allHint="Every scene happens here." />
+        )}
         {tab !== 'details' && tabProps && (
           tab === 'scenes' ? <ScenesTab {...tabProps} scenes={sq.data ?? []} /> :
           tab === 'photos' ? <PhotosTab {...tabProps} /> :
-          tab === 'dates' ? <AvailabilityTab {...tabProps} /> :
-          <CostsTab {...tabProps} canEdit={canEdit} />
+          <AvailabilityTab {...tabProps} />
         )}
-        {!loc && tab === 'details' && <p className="lb-caption">Save the location first, then add scenes, photos, dates and costs.</p>}
+        {!loc && <p className="lb-caption">Pick the scenes now if you know them. Photos and dates can be added once the location is added.</p>}
         {error && <p className="lb-error" role="alert">{error}</p>}
         <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
           <span className="lb-row">
@@ -275,17 +281,18 @@ export default function Locations() {
   const st = navState(b, def)
   const level = levelFor(b, 'locations')
   const canEdit = level === 'edit'
-  const seeCosts = canSeeCosts(b)
   const seeContacts = canSeeLocationContacts(b)
   const q = useLocations(pid)
   const data = q.data
   const phone = useMedia('(max-width: 639px)')
-  const [open, setOpen] = useState<{ id: string | null } | null>(null)
+  const [open, setOpen] = useState<{ id: string | null; tab?: Tab } | null>(null)
   const [show, setShow] = useState<'all' | LocStatus>('all')
   const [view, setView] = useState<'list' | 'map'>('list')
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['locations', pid] }) }
   const scenesQ = useScenes(pid)
-  const makePdf = (size: 'a4' | 'letter') => buildReportPdf(locationsReport({ project: b.project.name, size, data: data!, scenes: scenesQ.data ?? [], withContacts: seeContacts, withCosts: seeCosts }))
+  const coverPaths = useMemo(() => (data?.locs ?? []).map((l) => data?.photos.get(l.id)?.[0]?.path).filter((x): x is string => Boolean(x)), [data])
+  const coverUrls = useLocationUrls(coverPaths)
+  const makePdf = (size: 'a4' | 'letter') => buildReportPdf(locationsReport({ project: b.project.name, size, data: data!, scenes: scenesQ.data ?? [], withContacts: seeContacts }))
   const pdf = useReportDownload(fileSafe(b.project.name) + '-locations', makePdf)
 
   if (st.locked) {
@@ -309,7 +316,7 @@ export default function Locations() {
         info={<><span><b>{locs.length}</b> {locs.length === 1 ? 'location' : 'locations'}</span><span><b>{counts('locked')}</b> locked</span></>}
         menu={st.locked ? undefined : [
           { label: 'Add location', icon: 'plus', hidden: !canEdit, onClick: () => setOpen({ id: null }) },
-          { label: 'Download locations PDF', icon: 'download', hidden: !(data && data.locs.length > 0), onClick: () => void pdf.go() },
+          { label: 'Download locations PDF', icon: 'download', hidden: !(data && data.locs.length > 0) || !canDownload(b, 'locations'), onClick: () => void pdf.go() },
         ]}
         quick={<>
           <div className="lb-seg lb-seg--scroll" role="group" aria-label="Status">
@@ -333,9 +340,8 @@ export default function Locations() {
         <div className="lb-sheet">
           {shown.map((l) => {
             const nScenes = data.scenes.get(l.id)?.length ?? 0
-            const total = seeCosts ? totalsText(costTotals(data.costs.get(l.id) ?? [])) : ''
             return (
-              <SwipeRow key={l.id} label={l.name} canDelete={canEdit && l.status !== 'locked'} confirmText="The location, its photos, dates, costs and scene links are removed. This cannot be undone."
+              <SwipeRow key={l.id} label={l.name} canDelete={canEdit && l.status !== 'locked'} confirmText="The location, its photos, dates and scene links are removed. This cannot be undone."
                 onDelete={async () => {
                   const { data: rows, error } = await supabase.from('locations').delete().eq('id', l.id).select('id')
                   if (error) throw new Error(errText(error))
@@ -344,9 +350,19 @@ export default function Locations() {
                   refresh()
                 }}>
                 <div className={'lb-locrow is-click' + (l.status === 'rejected' ? ' is-rejected' : '')} {...rowOpen(() => setOpen({ id: l.id }))}>
-                  <button className="lb-shotdesc" onClick={() => setOpen({ id: l.id })}>{l.name}</button>
+                  <button className="lb-shotdesc" onClick={() => setOpen({ id: l.id })}>
+                    {(() => {
+                      const cover = data.photos.get(l.id)?.[0], src = cover ? coverUrls.data?.get(cover.path) : undefined
+                      const toPhotos = (e: React.SyntheticEvent) => { e.stopPropagation(); setOpen({ id: l.id, tab: 'photos' }) }
+                      const keys = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toPhotos(e) } }
+                      if (cover) return <span className="lb-loccover is-click" role="button" tabIndex={0} aria-label={`Open the photos of ${l.name}`} onClick={toPhotos} onKeyDown={keys}>{src ? <img src={src} alt="" loading="lazy" /> : <span className="lb-caption">…</span>}</span>
+                      if (canEdit) return <span className="lb-loccover lb-loccover--add is-click" role="button" tabIndex={0} aria-label={`Add photos to ${l.name}`} onClick={toPhotos} onKeyDown={keys}>Add photos</span>
+                      return null
+                    })()}
+                    {l.name}
+                  </button>
                   <span className="lb-shotcell">{[l.kind, l.int_ext && (l.int_ext === 'INT' ? 'Inside' : l.int_ext === 'EXT' ? 'Outside' : 'Inside and outside')].filter(Boolean).join(', ') || <span className="lb-muted lb-dash">–</span>}</span>
-                  <span className="lb-shotcell">{l.address || <span className="lb-muted lb-dash">–</span>}{nScenes > 0 && <span className="lb-muted"> · {nScenes} {nScenes === 1 ? 'scene' : 'scenes'}</span>}{total && <span className="lb-muted"> · {total}</span>}</span>
+                  <span className="lb-shotcell">{l.address || <span className="lb-muted lb-dash">–</span>}{nScenes > 0 && <span className="lb-muted"> · {nScenes} {nScenes === 1 ? 'scene' : 'scenes'}</span>}</span>
                   <Badge kind={l.status === 'locked' ? 'locked' : l.status === 'rejected' ? 'omitted' : 'plain'}>{STATUS_LABEL[l.status]}</Badge>
                 </div>
               </SwipeRow>
@@ -356,7 +372,7 @@ export default function Locations() {
       )}
       {shown.length === 0 && locs.length > 0 && view === 'list' && <p className="lb-caption">No locations with that status.</p>}
       {open && data && (open.id === null || openLoc) && (
-        <LocationDialog key={open.id ?? 'new'} loc={openLoc} data={data} canEdit={canEdit} seeContacts={seeContacts} seeCosts={seeCosts} onClose={() => setOpen(null)} onSaved={(id) => { if (open.id === null) setOpen({ id }) }} />
+        <LocationDialog key={open.id ?? 'new'} loc={openLoc} data={data} canEdit={canEdit} seeContacts={seeContacts} startTab={open.tab} onClose={() => setOpen(null)} onSaved={(id) => { if (open.id === null) setOpen({ id }) }} />
       )}
     </>
   )

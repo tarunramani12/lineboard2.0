@@ -1,26 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { blockedOn, costTotals, googleMapsUrl, money, openInMapsUrl, totalsText, type LocAvail, type LocCost } from './locations'
+import { blockedOn, googleMapsUrl, openInMapsUrl, type LocAvail } from './locations'
 
-const cost = (o: Partial<LocCost>): LocCost => ({ id: 'x', location_id: 'l', project_id: 'p', kind: 'Location fee', amount: 0, currency: 'EUR', quantity: 1, status: 'quoted', due_date: null, paid_date: null, note: '', ...o })
 const av = (o: Partial<LocAvail>): LocAvail => ({ id: 'a', location_id: 'l', start_date: '2026-03-01', end_date: '2026-03-03', kind: 'unavailable', day_id: null, note: '', ...o })
-
-describe('cost totals', () => {
-  it('multiplies amount by quantity and groups by currency', () => {
-    const t = costTotals([cost({ amount: 500, quantity: 2 }), cost({ amount: 100 }), cost({ amount: 50, currency: 'USD' })])
-    expect(t.get('EUR')).toBe(1100)
-    expect(t.get('USD')).toBe(50)
-  })
-  it('keeps cents exact', () => {
-    expect(costTotals([cost({ amount: 0.1 }), cost({ amount: 0.2 })]).get('EUR')).toBe(0.3)
-  })
-  it('a No charge line of 0 totals 0', () => {
-    expect(costTotals([cost({ kind: 'No charge', amount: 0 })]).get('EUR')).toBe(0)
-  })
-  it('writes totals as text', () => {
-    expect(totalsText(new Map([['EUR', 12]]))).toContain('12')
-    expect(money(5, 'ZZZ')).toContain('5.00')
-  })
-})
 
 describe('availability', () => {
   it('blocks only dates inside a not-available range', () => {
@@ -49,7 +30,7 @@ import { withinForecast } from './weather'
 import type { Loc } from './locations'
 import type { Scene } from './types'
 
-const loc = (id: string, o: Partial<Loc> = {}): Loc => ({ id, project_id: 'p', name: id, kind: '', int_ext: '', status: 'scouted', address: '', lat: null, lng: null, parking: '', access_restrictions: '', hospital: '', permit_required: false, permit_status: 'none', permit_no: '', agreement_signed: false, notes: '', links: [], locked_at: null, created_at: '', updated_at: '', ...o })
+const loc = (id: string, o: Partial<Loc> = {}): Loc => ({ id, project_id: 'p', name: id, kind: '', int_ext: '', status: 'scouted', address: '', lat: null, lng: null, parking: '', access_restrictions: '', hospital: '', permit_required: false, permit_status: 'none', permit_no: '', notes: '', links: [], locked_at: null, created_at: '', updated_at: '', ...o })
 const scene = (id: string) => ({ id, heading: 'INT. X - DAY', display_number: id } as unknown as Scene)
 
 describe('call sheet locations', () => {

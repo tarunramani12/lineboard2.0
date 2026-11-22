@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Choice, Dialog, EmptyState, Icon, useAction } from '../components/ui'
+import { Badge, Choice, Dialog, EmptyState, useAction } from '../components/ui'
 import { ASPECT_PRESETS, normalizeRatio } from '../lib/aspect'
 import {
-  CAMERA_FORMATS, DELIVERY_FORMATS, FRAME_RATES, RESOLUTIONS, bibleOwnerTeam, canEditBibleArea, draftFrom, reorderIds, removeMoodFiles, sameDraft, uploadMoodImage, type BibleArea,
-  useBibleFormat, useMoodUrls, useMoodboard, type FormatDraft, type MoodItem,
+  CAMERA_FORMATS, DELIVERY_FORMATS, FRAME_RATES, RESOLUTIONS, bibleOwnerTeam, canEditBibleArea, draftFrom, sameDraft, type BibleArea,
+  useBibleFormat, type FormatDraft,
 } from '../lib/bible'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
 import { bibleFileName, buildBiblePdf } from '../lib/biblePdf'
 import { friendlyError } from '../lib/errors'
 import { isOwnerOrAdmin, type Bundle } from '../lib/project'
 import { SECTIONS } from '../lib/sections'
-import { ImageProblem, compressImage, mb, totalBytes, useFrames } from '../lib/storyboard'
+import { ImageProblem, useFrames } from '../lib/storyboard'
 import { supabase } from '../lib/supabase'
 
 const errText = (e: unknown) => (e instanceof ImageProblem || (e instanceof Error && !('code' in e)) ? (e as Error).message : friendlyError(e))
@@ -127,205 +128,29 @@ function FormatTab({ pid, ratio, canEdit, hasFrames }: { pid: string; ratio: str
   )
 }
 
-// ---- Moodboard tab -----------------------------------------------------------------------------
-
-function CardDialog({ item, urls, canEdit, index, count, onMove, onClose, onChanged, pid }: {
-  item: MoodItem; urls: Map<string, string> | undefined; canEdit: boolean; index: number; count: number
-  onMove: (dir: -1 | 1) => void; onClose: () => void; onChanged: () => void; pid: string
-}) {
-  const [caption, setCaption] = useState(item.caption)
-  const [description, setDescription] = useState(item.description)
-  const act = useAction()
-  const [confirm, setConfirm] = useState(false)
-  async function save() {
-    const ok = await act.run(async () => {
-      const { error } = await supabase.from('moodboard_items').update({ caption: caption.trim(), description }).eq('id', item.id)
-      if (error) throw error
-      return true
-    }, errText)
-    if (ok) { onChanged(); onClose() }
-  }
-  async function remove() {
-    const ok = await act.run(async () => {
-      const { data, error } = await supabase.from('moodboard_items').delete().eq('id', item.id).select('id')
-      if (error) throw error
-      if (!data?.length) throw new Error('You do not have permission to do that.')
-      if (item.image_path) await removeMoodFiles([item.image_path])
-      return true
-    }, errText)
-    if (ok) { onChanged(); onClose() }
-  }
-  void pid
-  const src = item.image_path ? urls?.get(item.image_path) : undefined
-  return (
-    <Dialog title={item.kind === 'image' ? 'Picture' : 'Note'} onClose={onClose} wide>
-      {item.kind === 'image' && (src ? <img className="lb-mood-big" src={src} alt={item.caption || 'Moodboard picture'} /> : <p className="lb-caption">Loading the picture</p>)}
-      <div className="lb-field"><label htmlFor="mb-cap">Caption</label>
-        <input id="mb-cap" className="lb-input" value={caption} maxLength={200} disabled={!canEdit} onChange={(e) => setCaption(e.target.value)} /></div>
-      <div className="lb-field"><label htmlFor="mb-desc">Description</label>
-        <textarea id="mb-desc" className="lb-input lb-textarea" rows={5} maxLength={3000} value={description} disabled={!canEdit} onChange={(e) => setDescription(e.target.value)} /></div>
-      {act.error && <p className="lb-error" role="alert">{act.error}</p>}
-      <div className="lb-actions">
-        {canEdit && (
-          <>
-            <button className="lb-btn" disabled={index === 0 || act.busy} onClick={() => onMove(-1)} aria-label="Move earlier">Move earlier</button>
-            <button className="lb-btn" disabled={index === count - 1 || act.busy} onClick={() => onMove(1)} aria-label="Move later">Move later</button>
-            <button className="lb-btn lb-btn--danger" disabled={act.busy} onClick={() => setConfirm(true)}>Delete</button>
-          </>
-        )}
-        <button className="lb-btn" onClick={onClose}>{canEdit ? 'Cancel' : 'Close'}</button>
-        {canEdit && <button className="lb-btn lb-btn--primary" disabled={act.busy} onClick={save}>Save</button>}
-      </div>
-      {confirm && (
-        <Dialog title="Delete this card?" onClose={() => setConfirm(false)}>
-          <p>{item.kind === 'image' ? 'The picture and its text are removed and the space is freed. ' : ''}This cannot be undone.</p>
-          <div className="lb-actions"><button className="lb-btn" onClick={() => setConfirm(false)}>Cancel</button><button className="lb-btn lb-btn--danger" disabled={act.busy} onClick={remove}>Delete card</button></div>
-        </Dialog>
-      )}
-    </Dialog>
-  )
-}
-
-function MoodTab({ pid, canEdit, capMb, otherBytes, showUsage }: { pid: string; canEdit: boolean; capMb: number; otherBytes: number; showUsage: boolean }) {
-  const qc = useQueryClient()
-  const q = useMoodboard(pid, true)
-  const items = useMemo(() => q.data ?? [], [q.data])
-  const paths = useMemo(() => items.flatMap((i) => (i.image_path ? [i.image_path] : [])), [items])
-  const urls = useMoodUrls(paths)
-  const file = useRef<HTMLInputElement>(null)
-  const act = useAction()
-  const [open, setOpen] = useState<string | null>(null)
-  const [note, setNote] = useState(false)
-  const [noteCap, setNoteCap] = useState('')
-  const [noteDesc, setNoteDesc] = useState('')
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ['moodboard', pid] }) }
-  const used = otherBytes + items.reduce((n, i) => n + i.bytes, 0)
-  const capBytes = capMb * 1048576
-  const nextPos = items.reduce((m, i) => Math.max(m, i.position), -1) + 1
-
-  async function addPictures(files: FileList | null) {
-    if (!files?.length) return
-    await act.run(async () => {
-      let total = used
-      let pos = nextPos
-      for (const f of Array.from(files)) {
-        const { blob } = await compressImage(f)
-        if (total + blob.size > capBytes) throw new ImageProblem(`This project has reached its picture size limit of ${mb(capBytes)} MB (storyboard and moodboard together).`)
-        const path = await uploadMoodImage(pid, blob)
-        const { error } = await supabase.from('moodboard_items').insert({ project_id: pid, kind: 'image', image_path: path, bytes: blob.size, caption: f.name.replace(/\.[^.]+$/, '').slice(0, 200), position: pos })
-        if (error) { void removeMoodFiles([path]); throw error }
-        total += blob.size; pos += 1
-        await qc.invalidateQueries({ queryKey: ['moodboard', pid] })
-      }
-    }, errText)
-    if (file.current) file.current.value = ''
-  }
-  async function addNote() {
-    const ok = await act.run(async () => {
-      const { error } = await supabase.from('moodboard_items').insert({ project_id: pid, kind: 'text', caption: noteCap.trim(), description: noteDesc, position: nextPos })
-      if (error) throw error
-      return true
-    }, errText)
-    if (ok) { setNote(false); setNoteCap(''); setNoteDesc(''); refresh() }
-  }
-  async function move(id: string, dir: -1 | 1) {
-    const ids = reorderIds(items.map((i) => i.id), id, dir)
-    await act.run(async () => {
-      for (let i = 0; i < ids.length; i++) {
-        const cur = items.find((x) => x.id === ids[i])
-        if (cur && cur.position !== i) {
-          const { error } = await supabase.from('moodboard_items').update({ position: i }).eq('id', cur.id)
-          if (error) throw error
-        }
-      }
-      refresh()
-    }, errText)
-  }
-
-  const openItem = items.find((i) => i.id === open)
-  return (
-    <div className="lb-stack">
-      <div className="lb-row">
-        {canEdit && (
-          <>
-            <button className="lb-btn lb-btn--primary" disabled={act.busy} onClick={() => file.current?.click()}><Icon name="plus" /> {act.busy ? 'Adding' : 'Add pictures'}</button>
-            <button className="lb-btn" disabled={act.busy} onClick={() => { act.setError(null); setNote(true) }}><Icon name="plus" /> Add a note</button>
-            <input ref={file} type="file" accept="image/*" multiple hidden aria-label="Choose pictures" onChange={(e) => void addPictures(e.target.files)} />
-          </>
-        )}
-        {showUsage && <span className="lb-caption">Pictures use {mb(used)} of {mb(capBytes)} MB, shared with the storyboard.</span>}
-      </div>
-      {act.error && <p className="lb-error" role="alert">{act.error}</p>}
-      {!q.isLoading && items.length === 0 && (
-        <EmptyState title="The moodboard is empty">{canEdit ? 'Add pictures for the look of the film, and notes about colour, light or mood.' : 'Nothing has been added yet.'}</EmptyState>
-      )}
-      <div className="lb-mood">
-        {items.map((it) => (
-          <button key={it.id} type="button" className="lb-mood-card" onClick={() => setOpen(it.id)}>
-            {it.kind === 'image'
-              ? (urls.data?.get(it.image_path ?? '') ? <img className="lb-mood-img" src={urls.data.get(it.image_path ?? '')} alt={it.caption || 'Moodboard picture'} loading="lazy" /> : <span className="lb-mood-img lb-mood-img--empty lb-caption">Loading</span>)
-              : <span className="lb-mood-text">{it.description || it.caption || 'Empty note'}</span>}
-            <span className="lb-mood-cap">{it.caption || (it.kind === 'image' ? 'Untitled picture' : 'Note')}</span>
-            {it.kind === 'image' && it.description && <span className="lb-caption lb-mood-desc">{it.description}</span>}
-          </button>
-        ))}
-      </div>
-      {openItem && (
-        <CardDialog key={openItem.id + openItem.updated_at} item={openItem} urls={urls.data} canEdit={canEdit} pid={pid}
-          index={items.findIndex((i) => i.id === openItem.id)} count={items.length}
-          onMove={(d) => void move(openItem.id, d)} onClose={() => setOpen(null)} onChanged={refresh} />
-      )}
-      {note && (
-        <Dialog title="Add a note" onClose={() => setNote(false)}>
-          <div className="lb-field"><label htmlFor="mb-ncap">Caption</label>
-            <input id="mb-ncap" className="lb-input" value={noteCap} maxLength={200} onChange={(e) => setNoteCap(e.target.value)} placeholder="Colour palette" /></div>
-          <div className="lb-field"><label htmlFor="mb-ndesc">Text</label>
-            <textarea id="mb-ndesc" className="lb-input lb-textarea" rows={5} maxLength={3000} value={noteDesc} onChange={(e) => setNoteDesc(e.target.value)} /></div>
-          {act.error && <p className="lb-error" role="alert">{act.error}</p>}
-          <div className="lb-actions">
-            <button className="lb-btn" onClick={() => setNote(false)}>Cancel</button>
-            <button className="lb-btn lb-btn--primary" disabled={act.busy || (!noteCap.trim() && !noteDesc.trim())} onClick={addNote}>Add note</button>
-          </div>
-        </Dialog>
-      )}
-    </div>
-  )
-}
-
 // ---- The page ----------------------------------------------------------------------------------
 
 export default function Bible() {
   const { b, pid } = useOutletContext<Ctx>()
   const canEditFormat = canEditBibleArea(b, 'format')
-  const canEditMood = canEditBibleArea(b, 'mood')
-  const [tab, setTab] = useState<'format' | 'mood'>('format')
   const def = SECTIONS.find((s) => s.path === 'bible')!
   const st = navState(b, def)
   const frames = useFrames(pid)
-  const frameBytes = frames.data ? totalBytes(frames.data.values()) : 0
   const ratio = b.project.aspect_ratio ?? '16:9'
   const formatQ = useBibleFormat(pid, !st.locked)
-  const moodQ = useMoodboard(pid, !st.locked)
-  const pdf = useReportDownload(bibleFileName(b.project.name), () => buildBiblePdf({ project: b.project.name, ratio, format: formatQ.data ?? null, items: moodQ.data ?? [], withMoodboard: true }))
+  // the mood board has its own page now (Mood board); the Project bible holds the format
+  const pdf = useReportDownload(bibleFileName(b.project.name), () => buildBiblePdf({ project: b.project.name, ratio, format: formatQ.data ?? null, items: [], withMoodboard: false }))
   return (
     <>
       <PageHeader title="Project bible"
-        info={st.locked ? undefined : <span>{tab === 'format' ? 'Format' : 'Moodboard'}</span>}
-        menu={st.locked ? undefined : [{ label: 'Download Project bible PDF', icon: 'download', onClick: () => void pdf.go() }]}
-        quick={st.locked ? undefined : (
-          <div className="lb-seg" role="group" aria-label="Project bible">
-            <button type="button" aria-pressed={tab === 'format'} onClick={() => setTab('format')}>Format</button>
-            <button type="button" aria-pressed={tab === 'mood'} onClick={() => setTab('mood')}>Moodboard</button>
-          </div>
-        )} />
+        info={st.locked ? undefined : <span>Format</span>}
+        menu={st.locked || !canDownload(b, 'bible') ? undefined : [{ label: 'Download Project bible PDF', icon: 'download', onClick: () => void pdf.go() }]} />
       {st.locked ? (
         <EmptyState title="The Project bible is not open to your team">The admin can change this in Team and access.</EmptyState>
       ) : (
         <>
-          <OwnerLine b={b} pid={pid} area={tab} />
-          {tab === 'format'
-            ? <FormatTab pid={pid} ratio={ratio} canEdit={canEditFormat} hasFrames={frames.isLoading || (frames.data?.size ?? 0) > 0} />
-            : <MoodTab pid={pid} canEdit={canEditMood} capMb={b.project.image_cap_mb ?? 200} otherBytes={frameBytes} showUsage={isOwnerOrAdmin(b)} />}
+          <OwnerLine b={b} pid={pid} area="format" />
+          <FormatTab pid={pid} ratio={ratio} canEdit={canEditFormat} hasFrames={frames.isLoading || (frames.data?.size ?? 0) > 0} />
         </>
       )}
     </>

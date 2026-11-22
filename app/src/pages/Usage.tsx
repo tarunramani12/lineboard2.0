@@ -39,7 +39,7 @@ function Totals({ o }: { o: Overview }) {
           <Tile label="People per project" value={o.avg_people_per_project} note={`most in one project: ${o.max_people_in_a_project}`} />
           <Tile label="Script locked" value={o.projects_script_locked} note={`${o.projects_read_only} read only`} />
           <Tile label="Scenes" value={o.scenes} note={`${o.shots} shots, ${o.storyboard_frames} storyboard frames`} />
-          <Tile label="Cast and crew rows" value={o.cast_crew_rows} note={`${o.locations} locations, ${o.schedules} schedules, ${o.call_sheets} call sheets`} />
+          <Tile label="Cast and crew rows" value={o.cast_crew_rows} note={`${o.locations} locations, ${o.schedules} blocks, ${o.call_sheets} call sheets`} />
         </div>
       </section>
       <section className="lb-stack" aria-label="Storage and email">

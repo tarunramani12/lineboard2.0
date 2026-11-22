@@ -1,9 +1,20 @@
 import type { SheetDiff, SheetSnapshot } from './callsheets'
 import { formatDate } from './schedule'
 
-export interface PdfOptions { size: 'a4' | 'letter'; rev: number; sentBy: string; sentAt: string | null; diff: SheetDiff; draft?: boolean }
+export interface PdfOptions { size: 'a4'; rev: number; sentBy: string; sentAt: string | null; diff: SheetDiff; draft?: boolean; locked?: boolean }
 
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+
+/** A small padlock in the top right corner of a page: closed when the call sheet is locked, open when it is not, with its word beside it. */
+function padlock(doc: import('jspdf').jsPDF, right: number, locked: boolean) {
+  const x = right - 5.5
+  doc.setDrawColor(0, 0, 0); doc.setFillColor(0, 0, 0); doc.setLineWidth(0.6)
+  if (locked) doc.roundedRect(x + 1.1, 3.4, 3.3, 3.8, 1.3, 1.3, 'S')       // closed shackle
+  else doc.roundedRect(x + 2.4, 2.2, 3.3, 3.8, 1.3, 1.3, 'S')              // open shackle, lifted and turned aside
+  doc.rect(x, 6.2, 5.5, 4.2, 'F')
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7)
+  doc.text(locked ? 'LOCKED' : 'UNLOCKED', x - 2, 9.6, { align: 'right' })
+}
 
 /** A plain, printable call sheet. Black on white, changed lines carry a star, and it is made for A4. */
 export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blob> {
@@ -115,6 +126,7 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8)
     doc.text(`${s.project}, shoot day ${s.day_no}`, M, H - 8); doc.text(`Page ${p} of ${pages}`, right, H - 8, { align: 'right' })
+    padlock(doc, right, !!o.locked)
   }
   return doc.output('blob')
 }

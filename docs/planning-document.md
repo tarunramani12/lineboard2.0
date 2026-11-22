@@ -296,6 +296,10 @@ Final Draft marks revisions on pages with colours and margin asterisks. LineBoar
 
 ## 10. Shots
 
+> **Decision 2026-11-16: script editing mode.** Writing or editing a scene (including the first scene of an empty script) opens a full-page editor, like a word processor: a white letter-size page on grey, nothing else on screen (no header, section list, bottom bar). The scene is always shown the way it reads (no separate plain-text box and preview). Each line has a small button at its right end that names its kind (A action, C character, D dialogue, P parenthetical, T transition) and opens the list of kinds and Delete this line. Enter makes the next line (after a character or parenthetical it is dialogue, otherwise action), Tab and Shift+Tab step through the kinds, a pasted block is read as Fountain and split into lines. Save scene and an X are at the top right (the X asks to save, discard or keep writing when something is unsaved), the zoom pill is at the bottom right. Only one scene is written at a time: to add another, save this one and press the add scene button again. A second scene heading typed inside a scene gets a warning.
+
+> **Decision 2026-11-16: navigation choices.** Export and settings has a Navigation card with a tick box for every page the person may open (all ticked by default); a ticked page shows in the section list and the phone bottom bar. Export and settings is always shown and cannot be unticked. The choice is remembered on this device, per project and per account (browser storage), and never changes what a person is allowed to open.
+
 ### Shot list
 
 > **Decision 2026-11-16: the Shot list and the Storyboard are one page, called Shots.** Each shot is one row with its frame picture at the start; opening a shot gives one dialog with two tabs, Details and Frame. One permission (Shot list and storyboard) already covered both. The shot list PDF and the storyboard PDF are both in the page menu. `/storyboard` opens Shots. Where this section describes a separate Storyboard page, read it as the Frame tab and the storyboard PDF of Shots.

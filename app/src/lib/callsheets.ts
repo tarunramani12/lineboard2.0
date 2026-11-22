@@ -7,8 +7,10 @@ import type { Scene } from './types'
 import { headingParts, matchCast, type ShootDay } from './schedule'
 import { googleMapsUrl, type Loc } from './locations'
 
-export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string }
-export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; updated_at: string }
+export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string; locked: boolean; locked_at: string | null; locked_by: string | null }
+/** Call and make-up time of one person on one shoot day, kept on the draft by person id. */
+export type CallTimes = Record<string, { call?: string; makeup?: string }>
+export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; call_times?: CallTimes; updated_at: string }
 export interface SheetRevision { id: string; sheet_id: string; rev_no: number; snapshot: SheetSnapshot; note: string; published_by: string | null; published_at: string }
 
 export interface SnapScene { id: string; number: string; heading: string; ie: string; tod: string; pages: string; partial?: string; cast: string[]; loc?: string }
@@ -55,7 +57,7 @@ export function useCallSheets(pid: string | undefined, editor: boolean) {
 
 export interface SnapshotInput {
   project: string; schedule: string; days: ShootDay[]; day: ShootDay
-  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes'>
+  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes'> & { call_times?: CallTimes }
   scenes: Scene[]                                   // the scenes of the day, in order
   sceneInfo: (s: Scene) => { pages: string; cast: string[] }
   partialOf?: (s: Scene) => string                   // for example "2 of 3 shots" when only some shots are on this day
@@ -77,14 +79,14 @@ export function buildSnapshot(i: SnapshotInput): SheetSnapshot {
   const seen = new Set<string>()
   for (const n of names) {
     const rows = matchCast(n, i.castRows)
-    if (rows.length) for (const r of rows) { if (!seen.has(r.id)) { seen.add(r.id); cast.push({ id: r.id, character: r.role, actor: r.name, call: r.call_time, makeup: r.makeup_time }) } }
+    if (rows.length) for (const r of rows) { if (!seen.has(r.id)) { seen.add(r.id); cast.push({ id: r.id, character: r.character || r.role, actor: r.name, call: i.draft.call_times?.[r.id]?.call ?? '', makeup: i.draft.call_times?.[r.id]?.makeup ?? '' }) } }
     else cast.push({ id: 'name:' + n.toLowerCase(), character: n, actor: '', call: '', makeup: '' })
   }
   const byDept = new Map<string, SnapPerson[]>()
   for (const r of i.crewRows) {
     if (r.kind !== 'crew' || (!r.name && !r.account_id)) continue
     const dept = r.department || 'Crew'
-    byDept.set(dept, [...(byDept.get(dept) ?? []), { id: r.id, name: r.name || 'Not named', role: r.role, call: r.call_time }])
+    byDept.set(dept, [...(byDept.get(dept) ?? []), { id: r.id, name: r.name || 'Not named', role: r.role, call: i.draft.call_times?.[r.id]?.call ?? '' }])
   }
   const order = (d: string) => { const k = DEPARTMENT_ORDER.indexOf(d); return k < 0 ? 99 : k }
   const crew = [...byDept.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
@@ -97,6 +99,17 @@ export function buildSnapshot(i: SnapshotInput): SheetSnapshot {
 }
 
 export interface SheetDiff { changed: Set<string>; removed: { scenes: string[]; cast: string[]; crew: string[] } }
+/** Only real times are kept, so an emptied field leaves no empty entry behind. */
+export function cleanTimes(t: CallTimes): CallTimes {
+  const out: CallTimes = {}
+  for (const [id, v] of Object.entries(t)) {
+    const e: { call?: string; makeup?: string } = {}
+    if (v.call) e.call = v.call
+    if (v.makeup) e.makeup = v.makeup
+    if (e.call || e.makeup) out[id] = e
+  }
+  return out
+}
 export const NO_DIFF: SheetDiff = { changed: new Set(), removed: { scenes: [], cast: [], crew: [] } }
 
 /** JSON with the keys in a fixed order. The database stores jsonb with its own key order, so plain JSON.stringify would call equal lines different. */
@@ -164,4 +177,20 @@ export function buildLocations(scenes: Scene[], i: LocationBlocksInput): { locat
     }
   })
   return { locations, locationOfScene }
+}
+
+export interface SendPreview { recipients: number; left_today: number }
+export interface SendLogRow { batch: string; at: string; sender: string; people: number; sent: number; failed: number; waiting: number; unlocked: number }
+
+export function useSendPreview(blockId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['callsheet-preview', blockId], enabled: Boolean(blockId) && enabled,
+    queryFn: async () => { const { data, error } = await supabase.rpc('call_sheet_send_preview', { sid: blockId }); if (error) throw error; return data as SendPreview },
+  })
+}
+export function useSendLog(blockId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['callsheet-sendlog', blockId], enabled: Boolean(blockId) && enabled, refetchInterval: 15_000,
+    queryFn: async () => { const { data, error } = await supabase.rpc('call_sheet_send_log', { sid: blockId }); if (error) throw error; return (data ?? []) as SendLogRow[] },
+  })
 }

@@ -36,7 +36,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }))
       // After sign-in, turn any invites sent to this email into memberships.
       if (event === 'SIGNED_IN' && session) {
-        setTimeout(() => { void supabase.rpc('accept_pending_invites'); void applyProviderName(session.user) }, 0)
+        setTimeout(() => {
+          // A request made with supabase.rpc() is only sent once something waits for it, so wait for it here.
+          void Promise.resolve(supabase.rpc('accept_pending_invites')).then(({ data }) => {
+            if (Array.isArray(data) && data.length > 0) { void qc.invalidateQueries({ queryKey: ['my-projects'] }); void qc.invalidateQueries({ queryKey: ['project'] }) }
+          }).catch(() => undefined)
+          void applyProviderName(session.user)
+        }, 0)
       }
     })
     return () => sub.subscription.unsubscribe()

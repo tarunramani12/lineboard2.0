@@ -6,7 +6,6 @@ import { friendlyError } from '../lib/errors'
 import { kickEmail } from '../lib/email'
 import { supabase, supabaseConfigured } from '../lib/supabase'
 import { Badge, Banner, Choice, Dialog, EmptyState, Field, Icon, Wordmark, useAction, useOnline } from '../components/ui'
-import { CREW_ROLES } from '../lib/castcrew'
 import { clearPictureCache } from '../lib/pictureCache'
 import { clearOfflineData } from '../lib/offline'
 import { signInReturnPath } from '../lib/returnPath'
@@ -15,6 +14,7 @@ import { InstallHint } from '../components/InstallHint'
 import { useMyJoinRequests, whoDecides, type CodeLookup } from '../lib/joinRequests'
 import { DEPARTMENT_ORDER } from '../lib/sections'
 import { PageHeader } from '../components/PageHeader'
+import { HeaderShell, HeaderSlot } from '../components/HeaderShell'
 
 export function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -221,6 +221,7 @@ export function AccountBar({ back }: { back?: boolean }) {
   const online = useOnline()
   return (
     <>
+      <HeaderShell>
       <header className="lb-topbar">
         <span className="lb-stripes" aria-hidden="true" />
         {back && <Link to="/" className="lb-topback lb-phone-only" aria-label="All projects"><Icon name="chev" /></Link>}
@@ -230,6 +231,8 @@ export function AccountBar({ back }: { back?: boolean }) {
         <Link to="/settings" className="lb-btn lb-btn--sm lb-phone-hide">{user?.email ?? 'Account'}</Link>
         <Link to="/settings" className="lb-avatar lb-phone-only" aria-label="Account">{(user?.email ?? '?').charAt(0).toUpperCase()}</Link>
       </header>
+      </HeaderShell>
+      <HeaderSlot flat />
       {!online && <Banner kind="quiet" lead="Offline">You can read what you opened before. Editing needs a connection.</Banner>}
     </>
   )
@@ -405,23 +408,23 @@ export function Join() {
           </form>
         ) : (
           <form className="lb-card lb-stack" style={{ padding: 24 }} onSubmit={send}>
-            <p className="lb-muted">You are asking to join <b>{found.project_name}</b>. You join as a read-only member of the team you choose.</p>
+            <p className="lb-muted">You are asking to join <b>{found.project_name}</b>. The head of the department you choose decides whether you can read, or read and write.</p>
             <div className="lb-field">
-              <label htmlFor="jr-team">Which team do you belong to?</label>
-              <select id="jr-team" className="lb-input" value={team} onChange={(e) => setTeam(e.target.value)}>
-                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              <label htmlFor="jr-team">Which department do you belong to?</label>
+              <select id="jr-team" className="lb-input" value={team} onChange={(e) => { setTeam(e.target.value); setRole('') }}>
+                {teams.map((t) => <option key={t.id} value={t.id} disabled={t.has_head === false}>{t.name}{t.has_head === false ? ' (no head yet)' : ''}</option>)}
               </select>
-              <span className="lb-caption">The head of this team approves your request. If it has none, the project owner does.</span>
+              <span className="lb-caption">The head of this department answers your request. A department with no head cannot be joined until one is added.</span>
             </div>
             <div className="lb-field">
               <label htmlFor="jr-role">Your role (optional)</label>
-              <Choice id="jr-role" noun="role" value={role} options={CREW_ROLES} maxLength={120} onChange={setRole} />
-              <span className="lb-caption">The job you do on this project. It appears in the cast and crew list.</span>
+              <Choice id="jr-role" noun="role" value={role} options={(found.roles ?? []).filter((r) => r.team_id === team).map((r) => r.name)} maxLength={120} onChange={setRole} />
+              <span className="lb-caption">The job you do on this project, from the roles of the team you chose. It appears in the cast and crew list.</span>
             </div>
             {error && <p className="lb-error" role="alert">{error}</p>}
             <div className="lb-row">
               <button type="button" className="lb-btn" onClick={() => { setFound(null) }}>Back</button>
-              <button className="lb-btn lb-btn--primary" disabled={busy || !team}>{busy ? 'Sending' : 'Send request'}</button>
+              <button className="lb-btn lb-btn--primary" disabled={busy || !team || found.teams.find((t) => t.id === team)?.has_head === false}>{busy ? 'Sending' : 'Send request'}</button>
             </div>
           </form>
         )}

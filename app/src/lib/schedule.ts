@@ -4,7 +4,7 @@ import { levelFor, type Bundle } from './project'
 import type { CrewRow } from './castcrew'
 import { LINES_PER_PAGE } from './fountain'
 
-export interface Schedule { id: string; project_id: string; name: string; start_date: string; end_date: string; notes: string; created_at: string; locked: boolean; locked_by: string | null; locked_at: string | null }
+export interface Schedule { id: string; project_id: string; name: string; start_date: string | null; end_date: string | null; notes: string; created_at: string; locked: boolean; locked_by: string | null; locked_at: string | null }
 export interface ShootDay { id: string; project_id: string; schedule_id: string; day_date: string; location: string; location_id?: string | null; notes: string }
 export interface Placement { schedule_id: string; scene_id: string; project_id: string; day_id: string; sort_order: number }
 export interface ShotPlacement { schedule_id: string; shot_id: string; project_id: string; day_id: string; sort_order: number }
@@ -27,7 +27,7 @@ export function useScheduleData(pid: string | undefined) {
       // Until the shot-days table exists in the database, every shot simply follows its scene.
       const shotRows = sp.error && /schedule_shots|42P01/.test(`${sp.error.message} ${sp.error.code}`) ? [] : (() => { if (sp.error) throw sp.error; return sp.data as ShotPlacement[] })()
       return {
-        schedules: (s.data as Schedule[]).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)),
+        schedules: (s.data as Schedule[]).sort((a, b) => (a.start_date ?? '9999').localeCompare(b.start_date ?? '9999') || a.name.localeCompare(b.name)),
         days: (d.data as ShootDay[]).sort((a, b) => a.day_date.localeCompare(b.day_date)),
         placements: (p.data as Placement[]).sort((a, b) => a.sort_order - b.sort_order),
         shotPlacements: shotRows,
@@ -69,12 +69,15 @@ export const addDays = (iso: string, n: number) => toIso(new Date(utc(iso).getTi
 export function formatDate(iso: string, long = false): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', ...(long ? { year: 'numeric' } : {}) }).format(utc(iso))
 }
-export function formatRange(a: string, b: string): string {
+/** A schedule without dates (such as the Block 01 every project starts with) reads "No dates yet". */
+export function formatRange(a: string | null, b: string | null): string {
+  if (!a || !b) return 'No dates yet'
   const f = (x: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(utc(x))
   return a === b ? f(a) : `${f(a)} to ${f(b)}`
 }
 /** The next date inside the schedule that has no shoot day yet, or null when every date is used. */
 export function nextFreeDate(s: Pick<Schedule, 'start_date' | 'end_date'>, taken: string[]): string | null {
+  if (!s.start_date || !s.end_date) return null
   const used = new Set(taken)
   const last = taken.length ? [...taken].sort().at(-1)! : null
   for (const from of [last ? addDays(last, 1) : s.start_date, s.start_date]) {
@@ -93,7 +96,7 @@ export function placeAt(current: string[], id: string, index: number): string[] 
 /** Which cast rows a name in the breakdown points at: by character or by actor, ignoring case. */
 export function matchCast(name: string, cast: CrewRow[]): CrewRow[] {
   const n = name.trim().toLowerCase()
-  return n ? cast.filter((r) => r.kind === 'cast' && (r.role.trim().toLowerCase() === n || r.name.trim().toLowerCase() === n)) : []
+  return n ? cast.filter((r) => r.kind === 'cast' && (r.character.trim().toLowerCase() === n || r.name.trim().toLowerCase() === n)) : []
 }
 
 // ---- Shots on their own days. A shot follows its scene unless it has a placement of its own.

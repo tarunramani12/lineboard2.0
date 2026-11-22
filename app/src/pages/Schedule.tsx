@@ -3,8 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
 import { Badge, Banner, Choice, Dialog as TitleDialog, EmptyState, Icon, SceneChip, useAction, Dialog } from '../components/ui'
-import { useBreakdown } from '../lib/breakdown'
-import { canEditCrewFor, displayName, useCastCrew, type CrewRow } from '../lib/castcrew'
+import { canEditCrewFor, castNamesForScene, displayName, useCastCrew, type CrewRow } from '../lib/castcrew'
 import { estimateLines } from '../lib/fountain'
 import { friendlyError } from '../lib/errors'
 import { levelFor, useScenes } from '../lib/project'
@@ -20,6 +19,7 @@ import { supabase } from '../lib/supabase'
 import { blockedOn, useLocations } from '../lib/locations'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
+import { canDownload } from '../lib/downloads'
 import { buildReportPdf, fileSafe } from '../lib/reportPdf'
 import { scheduleReport } from '../lib/reports'
 import type { Scene } from '../lib/types'
@@ -47,7 +47,7 @@ function ScheduleDialog({ pid, sched, days, usedDayIds, onClose, onSaved, onDele
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
   async function save() {
-    if (!name.trim()) { setError('Give the schedule a name.'); return }
+    if (!name.trim()) { setError('Give the block a name.'); return }
     if (!start || !end) { setError('Choose a start date and an end date.'); return }
     if (end < start) { setError('The end date cannot be before the start date.'); return }
     setBusy(true); setError(null)
@@ -58,7 +58,7 @@ function ScheduleDialog({ pid, sched, days, usedDayIds, onClose, onSaved, onDele
         // Days that fall outside the new dates go, if nothing is placed on them. Dates that are new get a shoot day.
         const outside = days.filter((d) => d.day_date < start || d.day_date > end)
         const busyDays = outside.filter((d) => usedDayIds.has(d.id))
-        if (busyDays.length) throw new Error(`Scenes are placed on ${busyDays.map((d) => formatDate(d.day_date)).join(', ')}. Move them to another day first, or keep those dates in the schedule.`)
+        if (busyDays.length) throw new Error(`Scenes are placed on ${busyDays.map((d) => formatDate(d.day_date)).join(', ')}. Move them to another day first, or keep those dates in the block.`)
         if (outside.length) { const { error: e0 } = await supabase.from('shoot_days').delete().in('id', outside.map((d) => d.id)); if (e0) throw e0 }
         const { error: e } = await supabase.from('schedules').update(body).eq('id', sched.id)
         if (e) throw e
@@ -88,20 +88,20 @@ function ScheduleDialog({ pid, sched, days, usedDayIds, onClose, onSaved, onDele
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
   return (
-    <Dialog bare title={sched ? 'Edit schedule' : 'New schedule'} onClose={onClose}>
-      <h2 className="lb-heading" style={{ margin: 0 }}>{sched ? 'Edit schedule' : 'New schedule'}</h2>
+    <Dialog bare title={sched ? 'Edit block' : 'New block'} onClose={onClose}>
+      <h2 className="lb-heading" style={{ margin: 0 }}>{sched ? 'Edit block' : 'New block'}</h2>
       <div className="lb-field"><label htmlFor="sc-name">Name</label><input id="sc-name" className="lb-input" value={name} maxLength={80} autoFocus onChange={(e) => setName(e.target.value)} placeholder="Block 1" /></div>
       <div className="lb-shotgrid">
         <div className="lb-field"><label htmlFor="sc-start">First day</label><input id="sc-start" type="date" className="lb-input" value={start} onChange={(e) => setStart(e.target.value)} /></div>
         <div className="lb-field"><label htmlFor="sc-end">Last day</label><input id="sc-end" type="date" className="lb-input" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} /></div>
       </div>
       <label className="lb-check" style={{ minHeight: 44 }}><input type="checkbox" checked={skipWeekends} onChange={(e) => setSkipWeekends(e.target.checked)} /><span>Leave out Saturdays and Sundays</span></label>
-      <p className="lb-caption">{sched ? 'Dates added to the schedule get a shoot day automatically. Days with no scenes that fall outside the new dates are removed.' : 'A shoot day is made for every date from the first to the last day. Delete the days you will not shoot, and then place scenes on the days.'}</p>
+      <p className="lb-caption">{sched ? 'Dates added to the block get a shoot day automatically. Days with no scenes that fall outside the new dates are removed.' : 'A shoot day is made for every date from the first to the last day. Delete the days you will not shoot, and then place scenes on the days.'}</p>
       <div className="lb-field"><label htmlFor="sc-notes">Notes</label><textarea id="sc-notes" className="lb-input lb-textarea" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
       {error && <p className="lb-error" role="alert">{error}</p>}
       <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
-        <span>{sched && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this schedule' : 'Delete'}</button>}</span>
-        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Cancel</button><button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : sched ? 'Save' : 'Create schedule'}</button></span>
+        <span>{sched && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this block' : 'Delete'}</button>}</span>
+        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Cancel</button><button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : sched ? 'Save' : 'Create block'}</button></span>
       </div>
       {confirm && <p className="lb-caption">Deleting removes its shoot days and the placement of every scene. The scenes themselves stay.</p>}
     </Dialog>
@@ -165,14 +165,14 @@ function LockDialog({ sched, onClose, onDone }: { sched: Schedule; onClose: () =
     if (ok) { onDone(); onClose() }
   }
   return (
-    <TitleDialog title={sched.locked ? 'Unlock this schedule?' : 'Lock this schedule?'} onClose={onClose} badge={<Badge kind={sched.locked ? 'conflict' : 'locked'}>{sched.locked ? 'Becomes a draft' : 'Shared and frozen'}</Badge>}>
+    <TitleDialog title={sched.locked ? 'Unlock this block?' : 'Lock this block?'} onClose={onClose} badge={<Badge kind={sched.locked ? 'conflict' : 'locked'}>{sched.locked ? 'Becomes a draft' : 'Shared and frozen'}</Badge>}>
       {sched.locked
-        ? <p>The schedule becomes a draft again. People who only see locked schedules stop seeing it until it is locked again, and the production team can change it.</p>
+        ? <p>The block becomes a draft again. People who only see locked blocks stop seeing it until it is locked again, and the production team can change it.</p>
         : <p>Everyone who can open the Schedule will see it, including the cast and crew. Nobody can change it, and it cannot be deleted, until it is unlocked.</p>}
       {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       <div className="lb-actions">
         <button className="lb-btn" onClick={onClose}>Cancel</button>
-        <button className={'lb-btn ' + (sched.locked ? 'lb-btn--danger' : 'lb-btn--primary')} disabled={act.busy} onClick={go}>{sched.locked ? 'Unlock schedule' : 'Lock schedule'}</button>
+        <button className={'lb-btn ' + (sched.locked ? 'lb-btn--danger' : 'lb-btn--primary')} disabled={act.busy} onClick={go}>{sched.locked ? 'Unlock block' : 'Lock block'}</button>
       </div>
     </TitleDialog>
   )
@@ -186,7 +186,6 @@ export default function SchedulePage() {
   const canEditAny = canEditSchedule(b)   // may edit the Schedule section; a locked schedule is still not editable by anyone
   const data = useScheduleData(pid)
   const scenesQ = useScenes(pid)
-  const bd = useBreakdown(pid)
   const crewQ = useCastCrew(pid, false)
   const active = useMemo(() => (scenesQ.data ?? []).filter((s) => s.status === 'active'), [scenesQ.data])
   const texts = useSceneTexts(pid, useMemo(() => active.map((s) => s.id), [active]))
@@ -226,12 +225,8 @@ export default function SchedulePage() {
   const unavailKey = useMemo(() => new Set(unavail.map((u) => u.row_id + '|' + u.on_date)), [unavail])
   const locQ = useLocations(pid)
   const locList = useMemo(() => (locQ.data?.locs ?? []).filter((l) => l.status !== 'rejected'), [locQ.data])
-  const locations = useMemo(() => {
-    const fromLocations = locList.map((l) => l.name)
-    const fromBreakdown = [...(bd.data?.forms.values() ?? [])].map((f) => f.location).filter(Boolean)
-    const fromDays = (data.data?.days ?? []).map((d) => d.location).filter(Boolean)
-    return [...new Set([...fromLocations.sort((a, b) => a.localeCompare(b)), ...[...new Set([...fromBreakdown, ...fromDays])].sort((a, b) => a.localeCompare(b))])]
-  }, [bd.data, data.data, locList])
+  // The list comes from the Locations page; a day keeps any other text it already holds (Choice shows it too).
+  const locations = useMemo(() => locList.map((l) => l.name).sort((a, b) => a.localeCompare(b)), [locList])
   const dayLocation = (d: ShootDay) => locList.find((l) => l.id === d.location_id) ?? locList.find((l) => l.name === d.location)
   const locBlocked = (d: ShootDay) => { const l = dayLocation(d); return l ? blockedOn(locQ.data?.avail.get(l.id) ?? [], d.day_date) : [] }
 
@@ -239,7 +234,7 @@ export default function SchedulePage() {
     const hp = headingParts(s.heading)
     const els = texts.data?.get(s.id)?.elements
     const pages = els ? eighthsOf(estimateLines(s.heading, els)) : null
-    const names = (bd.data?.items ?? []).filter((i) => i.scene_id === s.id && i.category === 'cast').map((i) => i.name)
+    const names = castNamesForScene(crewQ.data?.rows ?? [], crewQ.data?.scenes ?? new Map(), s.id)
     return { ...hp, pages, names }
   }
   const conflictsFor = (s: Scene, date: string) => {
@@ -426,21 +421,21 @@ export default function SchedulePage() {
       <PageHeader title="Schedule"
         info={sched ? <>{locked ? <Badge kind="locked">Locked</Badge> : canEditAny ? <Badge kind="plain">Draft</Badge> : null}<span>{sched.name}, {formatRange(sched.start_date, sched.end_date)}</span></> : undefined}
         menu={[
-          { label: 'New schedule', icon: 'plus', hidden: !canEditAny, onClick: () => setDialog('new') },
-          { label: 'Edit schedule', icon: 'pencil', hidden: !(editor && sched), onClick: () => setDialog('edit') },
-          { label: locked ? 'Unlock schedule' : 'Lock schedule', icon: locked ? 'unlock' : 'lock', hidden: !(canEditAny && sched), onClick: () => setDialog('lock') },
-          { label: 'Download schedule PDF', icon: 'download', hidden: !sched, disabled: pdf.busy, onClick: () => void pdf.go() },
+          { label: 'New block', icon: 'plus', hidden: !canEditAny, onClick: () => setDialog('new') },
+          { label: 'Edit block', icon: 'pencil', hidden: !(editor && sched), onClick: () => setDialog('edit') },
+          { label: locked ? 'Unlock block' : 'Lock block', icon: locked ? 'unlock' : 'lock', hidden: !(canEditAny && sched), onClick: () => setDialog('lock') },
+          { label: 'Download block PDF', icon: 'download', hidden: !sched || !canDownload(b, 'schedule'), disabled: pdf.busy, onClick: () => void pdf.go() },
         ]}
         quick={schedules.length > 1 ? (
-          <select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Schedule" value={sched?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+          <select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Block" value={sched?.id ?? ''} onChange={(e) => choose(e.target.value)}>
             {schedules.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
           </select>
         ) : undefined} />
       {error && <p className="lb-error" role="alert">{error}</p>}
       {pdf.error && <p className="lb-error" role="alert">{pdf.error}</p>}
 
-      {data.isLoading && <p className="lb-caption" role="status">Loading the schedule…</p>}
-      {!data.isLoading && !sched && <EmptyState title="No schedule yet">{canEditAny ? 'Create a schedule for a block of shoot days. A film with one shoot has one schedule.' : 'The production team shares the schedule here once it is locked.'}</EmptyState>}
+      {data.isLoading && <p className="lb-caption" role="status">Loading the block…</p>}
+      {!data.isLoading && !sched && <EmptyState title="No block yet">{canEditAny ? 'Create a block for a run of shoot days. A film with one shoot has one block.' : 'The production team shares the block here once it is locked.'}</EmptyState>}
 
       {sched && (
         <>
@@ -468,7 +463,7 @@ export default function SchedulePage() {
               </section>
             </aside>
             <div className="lb-sched-days">
-              {days.length === 0 && <EmptyState title="No shoot days">{editor ? 'Every shoot day was deleted. Add one below, or edit the schedule dates.' : 'No shoot days have been added.'}</EmptyState>}
+              {days.length === 0 && <EmptyState title="No shoot days">{editor ? 'Every shoot day was deleted. Add one below, or edit the block dates.' : 'No shoot days have been added.'}</EmptyState>}
               {days.map((d, di) => {
                 const list = byDay.get(d.id) ?? []
                 const ent = new Map(dayEntries(d.id, placements, shotPl, allShots).map((e) => [e.scene_id, e]))
@@ -486,7 +481,7 @@ export default function SchedulePage() {
                     </div>
                     <div className="lb-shotgrid">
                       <div className="lb-field"><label htmlFor={`loc-${d.id}`}>Location</label>
-                        {editor ? <Choice id={`loc-${d.id}`} noun="location" value={d.location} options={locations} maxLength={200} onChange={(v) => void patchDay(d, { location: v, location_id: locList.find((l) => l.name === v)?.id ?? null })} />
+                        {editor ? <Choice id={`loc-${d.id}`} noun="location" addLabel="Type a location…" value={d.location} options={locations} maxLength={200} onChange={(v) => void patchDay(d, { location: v, location_id: locList.find((l) => l.name === v)?.id ?? null })} />
                           : <span className="lb-input lb-input--ro">{d.location || 'Not set'}</span>}</div>
                       <div className="lb-field"><label htmlFor={`dn-${d.id}`}>Notes</label>
                         {editor ? <DayNotes id={`dn-${d.id}`} value={d.notes} onSave={(v) => void patchDay(d, { notes: v })} /> : <span className="lb-input lb-input--ro">{d.notes || 'None'}</span>}</div>
@@ -503,9 +498,9 @@ export default function SchedulePage() {
               })}
               {editor && (
                 <section className="lb-card lb-row" style={{ padding: 16 }}>
-                  {nextDate === null ? <span className="lb-caption">Every date in this schedule has a shoot day. To shoot on another date, edit the schedule dates. Delete a day you will not shoot with its Delete day button.</span> : (
+                  {!sched.start_date ? <span className="lb-caption">This block has no dates yet. Edit the block to give it a start and an end date, and a shoot day is made for each date.</span> : nextDate === null ? <span className="lb-caption">Every date in this block has a shoot day. To shoot on another date, edit the block dates. Delete a day you will not shoot with its Delete day button.</span> : (
                     <>
-                      <div className="lb-field" style={{ flex: '0 1 220px' }}><label htmlFor="nd">Add a day you deleted</label><input id="nd" type="date" className="lb-input" min={sched.start_date} max={sched.end_date} value={newDate || nextDate} onChange={(e) => setNewDate(e.target.value)} /></div>
+                      <div className="lb-field" style={{ flex: '0 1 220px' }}><label htmlFor="nd">Add a day you deleted</label><input id="nd" type="date" className="lb-input" min={sched.start_date ?? undefined} max={sched.end_date ?? undefined} value={newDate || nextDate} onChange={(e) => setNewDate(e.target.value)} /></div>
                       <button className="lb-btn lb-btn--primary" style={{ alignSelf: 'flex-end' }} onClick={() => void addDay(newDate || nextDate)}><Icon name="plus" /> Add shoot day</button>
                     </>
                   )}

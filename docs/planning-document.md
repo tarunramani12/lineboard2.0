@@ -396,6 +396,17 @@ The shot's owning team edits the shot. The VFX team and the Sound team can add t
 - Built: Props and Equipment are two screens over one table (`schedule_items`, kind prop or equipment) with a schedule picker, an extensible category and supplier list, status (Needed, Confirmed, Ready, Returned), linked scenes picked from the scenes placed in that schedule, suggestions from the breakdown for those scenes (add one, add all, ignore), copy from another schedule (only items the person can edit for), a separate cost record readable only by the owner, admins and the Production team, and a small "Managed by" line instead of an owning-team field. Not built: the per-schedule PDFs.
 - Open: whether status, supplier and cost stay after the first feature set, since they start a budget feature. Equipment has 9 categories in v1 and props are free-form.
 
+## 14b. Makeup and hair
+
+- The name is "Makeup and hair" everywhere it is shown (never "Hair and makeup").
+- One table of looks for the whole film. A look has a name, a description, notes, an optional time needed in minutes, pictures (reference pictures, not continuity photos), associated cast (any number of people from Cast and crew; none means the look is for any actor) and associated scenes (or All scenes).
+- Owned by the Makeup and hair department. Its head and people given Read, Write edit; the owner and admins always do. Direction and Production read it. Every other team has no access unless the owner changes it in Team and access. Pictures live in a private bucket and count toward the project's picture limit.
+- Opening a shot shows, on its People tab, the look chosen for each actor of that shot's scene (name, description, thumbnail, time, link to the look). Looks that name no actor show as "for any actor". Teams without access to Makeup and hair see none of this.
+- The call sheet's cast table shows each actor's look for that day under the character, and the call sheet editor shows the time the look needs beside the make-up time field (the make-up call time itself is still typed by Direction). A changed look is marked on a revision like any other cast change.
+- Download: a Makeup and hair PDF (one row per look) and the backup zip (tables and pictures).
+- The Breakdown's "Makeup and hair" box stays as Direction's free note for the scene.
+- Built (migrations 0059 and 0060): `makeup_hair_looks`, `makeup_hair_look_people`, `makeup_hair_look_scenes`, `makeup_hair_pictures`, bucket `makeup-hair`.
+
 ## 15. Schedule
 
 - A list of schedules. Each schedule is a block of shoot days with a name, start date and end date.

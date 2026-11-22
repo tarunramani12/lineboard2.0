@@ -37,7 +37,7 @@ export function friendlyError(err: unknown): string {
   if (m.includes('you cannot edit this scene')) return 'You do not have edit access to this scene.'
   if (m.includes('schedule_locked')) return 'This block is locked. Unlock it to change it.'
   if (m.includes('bad_ratio')) return 'That is not a usable shape. Use two numbers such as 16:9 or 2.39:1.'
-  if (m.includes('image_cap_reached')) return 'This project has reached its picture size limit (storyboard, mood board, locations, people and files together). Delete a picture, or ask the owner to raise the limit.'
+  if (m.includes('image_cap_reached')) return 'This project has reached its picture size limit (storyboard, mood board, locations, makeup and hair, people and files together). Delete a picture, or ask the owner to raise the limit.'
   if (m.includes('bad_frame')) return 'The frame could not be saved. Close it and try again.'
   if (m.includes('scene_busy')) return 'Someone is editing one of the scenes in this draft. Wait until they finish, then apply the draft again.'
   if (m.includes('bad_plan')) return 'The new draft could not be applied. Go back, check the matches, and try again.'

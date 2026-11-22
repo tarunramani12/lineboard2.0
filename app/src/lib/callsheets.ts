@@ -19,7 +19,7 @@ export interface SnapLocation {
   id: string; code: string; name: string; address: string; map_url: string; parking: string; access: string
   hospital: string; hospital_map_url: string; weather: string; scene_ids: string[]; base: boolean
 }
-export interface SnapCast { id: string; character: string; actor: string; call: string; makeup: string }
+export interface SnapCast { id: string; character: string; actor: string; call: string; makeup: string; look?: string }
 export interface SnapPerson { id: string; name: string; role: string; call: string }
 export interface SnapCrew { department: string; people: SnapPerson[] }
 export interface SheetSnapshot {
@@ -64,6 +64,7 @@ export interface SnapshotInput {
   castRows: CrewRow[]; crewRows: CrewRow[]
   sceneLabel: (s: Scene) => string
   locations?: SnapLocation[]; locationOfScene?: Map<string, string>   // from buildLocations
+  looksOf?: (personId: string, sceneIds: string[]) => string       // the Makeup and hair look names of an actor on this day, joined
 }
 
 /** Everything a call sheet shows, gathered from the shoot day, the breakdown and the cast and crew list. */
@@ -77,9 +78,11 @@ export function buildSnapshot(i: SnapshotInput): SheetSnapshot {
   for (const s of scenes) for (const n of s.cast) if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n)
   const cast: SnapCast[] = []
   const seen = new Set<string>()
+  const dayScenes = i.scenes.map((s) => s.id)
+  const look = (personId: string) => i.looksOf?.(personId, dayScenes) ?? ''
   for (const n of names) {
     const rows = matchCast(n, i.castRows)
-    if (rows.length) for (const r of rows) { if (!seen.has(r.id)) { seen.add(r.id); cast.push({ id: r.id, character: r.character || r.role, actor: r.name, call: i.draft.call_times?.[r.id]?.call ?? '', makeup: i.draft.call_times?.[r.id]?.makeup ?? '' }) } }
+    if (rows.length) for (const r of rows) { if (!seen.has(r.id)) { seen.add(r.id); cast.push({ id: r.id, character: r.character || r.role, actor: r.name, call: i.draft.call_times?.[r.id]?.call ?? '', makeup: i.draft.call_times?.[r.id]?.makeup ?? '', ...(look(r.id) ? { look: look(r.id) } : {}) }) } }
     else cast.push({ id: 'name:' + n.toLowerCase(), character: n, actor: '', call: '', makeup: '' })
   }
   const byDept = new Map<string, SnapPerson[]>()

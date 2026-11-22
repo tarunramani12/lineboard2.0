@@ -1322,3 +1322,21 @@ html, body { overflow-x: clip; }
 @media (min-width: 640px) {
   .lb-nav, .lb-layout.is-side-hidden .lb-nav { border-radius: 26px; background: var(--g-chrome); box-shadow: var(--g-chrome-hi), 0 12px 32px rgba(0,0,0,.24); padding: 8px; }
 }
+
+/* Makeup and hair: a look is a row with a picture, its cast, its scenes and the time it takes */
+.lb-lookrow { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1fr) 120px 80px 20px; gap: var(--space-3); align-items: center; padding: 0 16px; }
+.lb-lookname { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lb-lookthumb { width: 44px; height: 44px; border-radius: var(--radius-md); object-fit: cover; flex: none; background: var(--surface-soft); display: inline-block; }
+.lb-lookcast { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.lb-lookcast .lb-pphoto { margin-right: 4px; }
+.lb-lookdesc { font-size: 13px; color: var(--ink-muted); }
+@media (max-width: 639px) {
+  .lb-lookrow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding: 8px 12px; }
+  .lb-lookrow.lb-ithead { display: none; }
+  .lb-lookrow > :nth-child(n+2):not(.lb-cclock) { grid-column: 1 / -1; font-size: 13px; color: var(--ink-muted); }
+  .lb-lookrow > :nth-child(n+2):not(.lb-cclock):has(> .lb-dash) { display: none; }
+  .lb-lookrow > .lb-cclock { grid-column: 2; grid-row: 1; }
+}
+/* the look and the actor lines inside a shot's People tab */
+.lb-looklist { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.lb-looklist li { display: flex; align-items: center; gap: 10px; min-height: 44px; }

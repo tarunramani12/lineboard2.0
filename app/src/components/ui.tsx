@@ -26,6 +26,7 @@ const paths: Record<string, ReactNode> = {
   s_cast: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5a5 5 0 0 1 4 5.5" /></>,
   s_equipment: <><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 14h18" /></>,
   s_locations: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
+  s_makeup: <><rect x="8" y="15" width="8" height="5" rx="1" /><rect x="9" y="10" width="6" height="5" /><path d="M9 10l6-6v6" /></>,
   s_props: <><path d="M5.5 13.5h13M7.5 13.5l1 6.5h7l1-6.5" /><path d="M12 13.5V9" /><path d="M12 11.5c-3.4 0-5-1.4-5-4.2 3.4 0 5 1.4 5 4.2z" /><path d="M12 9c0-2.6 1.6-4.2 5-4.2 0 2.8-1.6 4.2-5 4.2z" /></>,
   s_schedule: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   s_callsheets: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 11h6M9 15h6" /></>,

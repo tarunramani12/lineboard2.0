@@ -173,3 +173,10 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 - [x] 0056 applied by the owner and verified (2026-11-19). Owner to try the new shot tabs on a real scene.
 - [x] 0057 applied and the app deployed 2026-11-19: no AD flag, Shots visible to every team. Owner to check: a cast member sees Shots read only; Direction edits; Camera with Read, Write can edit any shot.
 - [x] 0058 applied (2026-11-22): Locations has no money. Owner to try Lock location once.
+
+## Makeup and hair (2026-11-22)
+- [x] 0059 and 0060 applied and verified; page, shot People tab, call sheet line, PDF, backup built; 174 unit tests, 44 database checks
+- [ ] Owner: delete the leftover test data from my browser check attempt: row `lbmhtest@example.com` in `project_creators`, and (if it exists) the unconfirmed user `delivered+lbmh@resend.dev` under Authentication, Users
+- [ ] Browser test with a confirmed test account: add a look with two actors, two scenes and a picture, open a shot and see the look under the actor, Camera sees nothing, call sheet line and hint, PDF, phone width
+- [x] Deployed 2026-11-22. [ ] Commit (say 'commit')
+- [ ] Decide: scene search on the Makeup and hair page; Usage dashboard storage total to count looks' pictures

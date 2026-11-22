@@ -21,7 +21,7 @@ export const TEXT_COLUMNS: { key: TextColumn; label: string; wide?: boolean }[] 
   { key: 'extras', label: 'Extras' },
   { key: 'props_text', label: 'Props' },
   { key: 'wardrobe', label: 'Wardrobe' },
-  { key: 'hair_makeup', label: 'Hair and make-up' },
+  { key: 'hair_makeup', label: 'Makeup and hair' },
   { key: 'sound', label: 'Sound' },
   { key: 'special_effects', label: 'Special effects' },
   { key: 'vfx', label: 'VFX' },

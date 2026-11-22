@@ -24,7 +24,7 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
   const close = () => { if (closeFrame.current) closeFrame.current(); else form.onClose() }
   const title = shot ? 'Shot' : 'New shot'
   const sc = useShotContext(scene, shot)
-  const TABS: [ContextTab, string][] = [['people', 'People'], ['where', 'Where and when'], ['needs', 'Needs'], ['look', 'Look']]
+  const TABS: [ContextTab, string][] = [['people', 'Cast'], ['where', 'Where and when'], ['needs', 'Needs'], ['look', 'Look']]
   return (
     <Dialog bare wide title={title} onClose={close}>
       <div className="lb-seg lb-seg--scroll" role="group" aria-label="Part of the shot">

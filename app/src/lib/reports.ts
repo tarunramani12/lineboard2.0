@@ -6,6 +6,7 @@ import { STATUS_TEXT, shotLabel, sizeName, type Shot } from './shots'
 import { stamp, type Block, type Report, type Paper } from './reportPdf'
 import { AVAIL_LABEL, STATUSES, STATUS_LABEL as LOC_STATUS, type LocationsData } from './locations'
 import type { Scene, Team } from './types'
+import { minutesText, type Look, type LooksData } from './makeupHair'
 
 const num = (s: Scene, all: Scene[]) => s.display_number ?? String(all.indexOf(s) + 1)
 const meta = (project: string) => `${project}  ·  ${stamp()}`
@@ -105,4 +106,15 @@ export function propsReport(a: { project: string; size: Paper; props: { id: stri
   const rows = [...a.props].sort((x, y) => x.name.localeCompare(y.name)).map((p) => [p.name, String(p.quantity), p.description, sceneNums(p)])
   const blocks: Block[] = [{ cols, rows, empty: 'No props yet.' }]
   return { title: 'Props', subtitle: `${a.props.length} ${a.props.length === 1 ? 'prop' : 'props'}.`, meta: meta(a.project), size: a.size, blocks, footer: `${a.project}, props` }
+}
+
+/** Makeup and hair: one row per look, with its cast, scenes, time and description. */
+export function makeupHairReport(a: { project: string; size: Paper; data: LooksData; people: CrewRow[]; scenes: Scene[] }): Report {
+  const nameOf = (id: string) => a.people.find((p) => p.id === id)?.name || 'Not named'
+  const castOf = (l: Look) => (a.data.people.get(l.id) ?? []).map(nameOf).sort((x, y) => x.localeCompare(y)).join(', ')
+  const sceneNums = (l: Look) => l.all_scenes ? 'All' : (a.data.scenes.get(l.id) ?? []).map((sid) => { const s = a.scenes.find((x) => x.id === sid); return s ? num(s, a.scenes) : '' }).filter(Boolean).join(', ')
+  const cols = [{ label: 'Look', w: 22 }, { label: 'Cast', w: 18 }, { label: 'Scenes', w: 14 }, { label: 'Time', w: 9 }, { label: 'Description', w: 40 }]
+  const rows = [...a.data.looks].sort((x, y) => x.name.localeCompare(y.name)).map((l) => [l.name, castOf(l) || 'Any actor', sceneNums(l), minutesText(l.minutes), l.description])
+  const n = a.data.looks.length
+  return { title: 'Makeup and hair', subtitle: `${n} ${n === 1 ? 'look' : 'looks'}.`, meta: meta(a.project), size: a.size, blocks: [{ cols, rows, empty: 'No looks yet.' }], footer: `${a.project}, makeup and hair` }
 }

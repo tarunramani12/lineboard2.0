@@ -5,6 +5,7 @@ import type { Element } from './fountain'
 import { BUCKET, framePaths, type Frame } from './storyboard'
 import { MOOD_BUCKET, type MoodItem } from './bible'
 import { LOC_BUCKET, type LocPhoto } from './locations'
+import { MAKEUP_BUCKET } from './makeupHair'
 import { supabase } from './supabase'
 
 export const BACKUP_VERSION = 1
@@ -27,7 +28,7 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
   const members = await rows('members', 'project_id', pid) as { id: string; account_id: string | null }[]
   const scenes = await rows('scenes', 'project_id', pid) as { id: string; number?: string; display_number: string | null; heading: string; status: string; revised_in: number | null; sort_order: number }[]
   const sceneIds = scenes.map((s) => s.id)
-  const [access, memberTeams, texts, shots, frames, profiles, bible, mood, locs, locContacts, locScenes, locAvail, locPhotos, people, personContacts, teamRoles, personScenes, boards, boardScenes, boardImages, projectFiles] = await Promise.all([
+  const [access, memberTeams, texts, shots, frames, profiles, bible, mood, locs, locContacts, locScenes, locAvail, locPhotos, people, personContacts, teamRoles, personScenes, boards, boardScenes, boardImages, projectFiles, lookRows, lookPeople, lookScenes, lookPictures] = await Promise.all([
     rows('team_section_access', 'team_id', teamIds), rows('member_teams', 'team_id', teamIds), rows('scene_text', 'scene_id', sceneIds),
     rows('shots', 'project_id', pid), rows('storyboard_frames', 'project_id', pid),
     rows('profiles', 'id', members.map((m) => m.account_id).filter((x): x is string => Boolean(x))),
@@ -36,8 +37,9 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
     rows('location_scenes', 'project_id', pid), rows('location_availability', 'project_id', pid), rows('location_photos', 'project_id', pid),
     rows('cast_crew_rows', 'project_id', pid), rows('cast_crew_contacts', 'project_id', pid), rows('team_roles', 'project_id', pid), rows('person_scenes', 'project_id', pid),   // contacts come back only to those who may see them
     rows('mood_boards', 'project_id', pid), rows('mood_board_scenes', 'project_id', pid), rows('mood_board_images', 'project_id', pid), rows('project_files', 'project_id', pid),
+    rows('makeup_hair_looks', 'project_id', pid), rows('makeup_hair_look_people', 'project_id', pid), rows('makeup_hair_look_scenes', 'project_id', pid), rows('makeup_hair_pictures', 'project_id', pid),   // empty for people who cannot read Makeup and hair
   ])
-  const data = { app: 'LineBoard', version: BACKUP_VERSION, made_at: new Date().toISOString(), project, teams, team_section_access: access, members, member_teams: memberTeams, profiles, scenes, scene_text: texts, shots, storyboard_frames: frames, project_bible: bible, moodboard_items: mood, locations: locs, location_contacts: locContacts, location_scenes: locScenes, location_availability: locAvail, location_photos: locPhotos, cast_crew_rows: people, cast_crew_contacts: personContacts, team_roles: teamRoles, person_scenes: personScenes, mood_boards: boards, mood_board_scenes: boardScenes, mood_board_images: boardImages, project_files: projectFiles }
+  const data = { app: 'LineBoard', version: BACKUP_VERSION, made_at: new Date().toISOString(), project, teams, team_section_access: access, members, member_teams: memberTeams, profiles, scenes, scene_text: texts, shots, storyboard_frames: frames, project_bible: bible, moodboard_items: mood, locations: locs, location_contacts: locContacts, location_scenes: locScenes, location_availability: locAvail, location_photos: locPhotos, cast_crew_rows: people, cast_crew_contacts: personContacts, team_roles: teamRoles, person_scenes: personScenes, mood_boards: boards, mood_board_scenes: boardScenes, mood_board_images: boardImages, project_files: projectFiles, makeup_hair_looks: lookRows, makeup_hair_look_people: lookPeople, makeup_hair_look_scenes: lookScenes, makeup_hair_pictures: lookPictures }
 
   const byScene = new Map((texts as { scene_id: string; elements: Element[] }[]).map((t) => [t.scene_id, t.elements]))
   const script: ExportScene[] = [...scenes].sort((a, b) => a.sort_order - b.sort_order).map((s) => ({
@@ -47,7 +49,7 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
   const files: Record<string, Uint8Array> = {
     'backup.json': strToU8(JSON.stringify(data, null, 2)),
     'script.fountain': strToU8(toFountainFile(script)),
-    'README.txt': strToU8(`LineBoard backup of "${projectName}", made ${new Date().toLocaleString()}.\nbackup.json holds every table. script.fountain is the script. storyboard/ holds the frame pictures and moodboard/ the moodboard pictures, under the same paths the database refers to.\n`),
+    'README.txt': strToU8(`LineBoard backup of "${projectName}", made ${new Date().toLocaleString()}.\nbackup.json holds every table. script.fountain is the script. storyboard/ holds the frame pictures, moodboard/ the moodboard pictures and makeup-hair/ the Makeup and hair pictures, under the same paths the database refers to.\n`),
   }
   const paths = (frames as Frame[]).flatMap(framePaths)
   let pictures = 0
@@ -70,6 +72,13 @@ export async function buildBackup(pid: string, projectName: string, progress: Ba
     const { data: blob, error } = await supabase.storage.from(LOC_BUCKET).download(path)
     if (error || !blob) throw new Error(`A location picture could not be downloaded (${path}).`)
     files['locations/' + path] = new Uint8Array(await blob.arrayBuffer()); pictures++
+  }
+  const makeupPaths = (lookPictures as { path: string }[]).map((p) => p.path)
+  for (const [i, path] of makeupPaths.entries()) {
+    progress(`Makeup and hair pictures ${i + 1} of ${makeupPaths.length}`)
+    const { data: blob, error } = await supabase.storage.from(MAKEUP_BUCKET).download(path)
+    if (error || !blob) throw new Error(`A makeup and hair picture could not be downloaded (${path}).`)
+    files['makeup-hair/' + path] = new Uint8Array(await blob.arrayBuffer()); pictures++
   }
   const peoplePaths = (people as { picture_path?: string | null }[]).flatMap((p) => (p.picture_path ? [p.picture_path] : []))
   for (const [i, path] of peoplePaths.entries()) {

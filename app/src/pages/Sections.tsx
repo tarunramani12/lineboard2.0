@@ -16,6 +16,7 @@ import { removeMoodFolder } from '../lib/bible'
 import { removeFilesFolder } from '../lib/files'
 import { removePeopleFolder } from '../lib/castcrew'
 import { removeLocationFolder } from '../lib/locations'
+import { removeLookFolder } from '../lib/makeupHair'
 import { supabase } from '../lib/supabase'
 import { PageHeader } from '../components/PageHeader'
 import { ALWAYS_SHOWN, useNavHidden } from '../lib/navPrefs'
@@ -76,6 +77,7 @@ export function ExportSettings() {
       await removeLocationFolder(pid).catch(() => undefined)   // and the location photos
       await removeFilesFolder(pid).catch(() => undefined)   // and the files
       await removePeopleFolder(pid).catch(() => undefined)   // and the people's pictures
+      await removeLookFolder(pid).catch(() => undefined)   // and the makeup and hair pictures
       const { error } = await supabase.from('projects').delete().eq('id', pid)
       if (error) throw error
       return true
@@ -124,7 +126,7 @@ export function ExportSettings() {
         <h2 className="lb-heading">PDFs for each department</h2>
         <p className="lb-caption lb-phone-hide">Only people with Read, Write download files, and only the breakdown sheets and their own department's pages, from the page itself. Everyone who can open the call sheets can download them. You only see the pages you have access to. A lock means your team cannot open that page.</p>
         <ul className="lb-unlist">
-          {([['script', 'Script (screenplay layout, scene numbers)', 'script', 'script'], ['shots', 'Shots (shot list and storyboard)', 'shots', 'shots'], ['bible', 'Project bible', 'bible', 'bible'], ['breakdown', 'Breakdown', 'breakdown', 'breakdown'], ['cast', 'Cast and crew', 'cast', 'cast_crew'], ['locations', 'Locations', 'locations', 'locations'], ['props', 'Props, one per schedule', 'props', 'props'], ['equipment', 'Gear, one per schedule', 'equipment', 'equipment'], ['schedule', 'Schedule', 'schedule', 'schedule'], ['callsheets', 'Call sheets, one per shoot day', 'callsheets', 'call_sheets']] as const).map(([path, label, , key]) => {
+          {([['script', 'Script (screenplay layout, scene numbers)', 'script', 'script'], ['shots', 'Shots (shot list and storyboard)', 'shots', 'shots'], ['bible', 'Project bible', 'bible', 'bible'], ['breakdown', 'Breakdown', 'breakdown', 'breakdown'], ['cast', 'Cast and crew', 'cast', 'cast_crew'], ['locations', 'Locations', 'locations', 'locations'], ['makeup-hair', 'Makeup and hair', 'makeup-hair', 'makeup_hair'], ['props', 'Props, one per schedule', 'props', 'props'], ['equipment', 'Gear, one per schedule', 'equipment', 'equipment'], ['schedule', 'Schedule', 'schedule', 'schedule'], ['callsheets', 'Call sheets, one per shoot day', 'callsheets', 'call_sheets']] as const).map(([path, label, , key]) => {
             const open = levelFor(b, key) !== 'none'
             return (
               <li key={path} className={open ? 'is-click' : undefined} style={{ justifyContent: 'space-between', minHeight: 44 }} {...(open ? rowOpen(() => nav(`/p/${pid}/${path}`)) : {})}>

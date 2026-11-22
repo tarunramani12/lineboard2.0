@@ -6,6 +6,7 @@ import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
 import { Badge, Banner, EmptyState, Icon, SceneChip } from '../components/ui'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
+import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
 import { callSheetPdf } from '../lib/callsheetPdf'
 import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
 import { platformMapsUrl, useLocations } from '../lib/locations'
@@ -42,6 +43,7 @@ export default function CallSheetsPage() {
   const sheetsQ = useCallSheets(pid, editor)
   const scenesQ = useScenes(pid)
   const crewQ = useCastCrew(pid, false)
+  const looksQ = useMakeupHair(pid, levelFor(b, 'makeup_hair') !== 'none')   // empty for teams that cannot read Makeup and hair
   const shotsQ = useShots(pid, true)
   const statusEd = canChangeStatus(b)
   async function setShotStatus(id: string, status: ShotStatus) {
@@ -102,10 +104,19 @@ export default function CallSheetsPage() {
       project: b.project.name, schedule: current.name, days, day, draft: { general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} },
       scenes, sceneInfo, partialOf, castRows: rows.filter((r) => r.kind === 'cast'), crewRows: rows.filter((r) => r.kind === 'crew'), sceneLabel: lab,
       locations: blocks.locations, locationOfScene: blocks.locationOfScene,
+      looksOf: (personId, sceneIds) => (looksQ.data ? looksOfPersonInScenes(looksQ.data, personId, sceneIds).map((l) => l.name).join(', ') : ''),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather])
+  }, [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, looksQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather])
 
+  /** The look an actor has on this day and the make-up time it needs, shown beside the make-up time field. */
+  const needHint = (personId: string) => {
+    const d = looksQ.data
+    if (!d) return ''
+    const ls = looksOfPersonInScenes(d, personId, dayScenes.map((s) => s.id))
+    const mins = ls.reduce((n, l) => n + (l.minutes ?? 0), 0)
+    return ls.length ? `Look: ${ls.map((l) => l.name).join(', ')}${mins ? `. Needs ${minutesText(mins)}.` : ''}` : ''
+  }
   const head = <PageHeader title="Call sheets" />
   if (st.locked) {
     return (<>{head}<EmptyState title="Call sheets are not open to your team" action={levelFor(b, 'call_sheets') === 'edit' ? undefined : <Link className="lb-btn" to="../team">Open Team and access</Link>}>The admin can change this in Team and access.</EmptyState></>)
@@ -267,9 +278,9 @@ export default function CallSheetsPage() {
                     <div className="lb-field"><span className="lb-label">Call and make-up times for this day</span>
                       <span className="lb-caption">Empty means the general call. These times belong to this call sheet only.</span>
                       <div className="lb-stack" style={{ gap: 4 }}>
-                        {[...live.cast.filter((c) => !c.id.startsWith('name:')).map((c) => ({ id: c.id, label: `${c.character}${c.actor ? ` (${c.actor})` : ''}` })), ...live.crew.flatMap((d) => d.people.map((p) => ({ id: p.id, label: `${p.name}${p.role ? `, ${p.role}` : ''}` })))].map((p) => (
+                        {[...live.cast.filter((c) => !c.id.startsWith('name:')).map((c) => ({ id: c.id, label: `${c.character}${c.actor ? ` (${c.actor})` : ''}`, hint: needHint(c.id) })), ...live.crew.flatMap((d) => d.people.map((p) => ({ id: p.id, label: `${p.name}${p.role ? `, ${p.role}` : ''}` })))].map((p) => (
                           <div key={p.id} className="lb-row" style={{ alignItems: 'center' }}>
-                            <span style={{ flex: '1 1 160px', minWidth: 0 }}>{p.label}</span>
+                            <span style={{ flex: '1 1 160px', minWidth: 0 }}>{p.label}{(p as { hint?: string }).hint ? <span className="lb-caption" style={{ display: 'block' }}>{(p as { hint?: string }).hint}</span> : null}</span>
                             <input aria-label={`Call time, ${p.label}`} type="time" className="lb-input" style={{ width: 120 }} value={edit.call_times[p.id]?.call ?? ''} onChange={(e) => setEdit({ ...edit, call_times: { ...edit.call_times, [p.id]: { ...edit.call_times[p.id], call: e.target.value } } })} />
                             <input aria-label={`Make-up time, ${p.label}`} type="time" className="lb-input" style={{ width: 120 }} value={edit.call_times[p.id]?.makeup ?? ''} onChange={(e) => setEdit({ ...edit, call_times: { ...edit.call_times, [p.id]: { ...edit.call_times[p.id], makeup: e.target.value } } })} />
                           </div>
@@ -366,7 +377,7 @@ export default function CallSheetsPage() {
                 <span className="lb-th">Character</span><span className="lb-th">Actor</span><span className="lb-th">Make-up</span><span className="lb-th">Call</span>
                 {s.cast.map((c) => (
                   <div key={c.id} className={'lb-csrow lb-csrow--table' + (diff.changed.has('cast:' + c.id) ? ' is-changed' : '')} style={{ display: 'contents' }}>
-                    <span>{c.character} <Mark diff={diff} k={'cast:' + c.id} /></span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
+                    <span>{c.character} <Mark diff={diff} k={'cast:' + c.id} />{c.look && <span className="lb-caption" style={{ display: 'block' }}>Look: {c.look}</span>}</span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
                   </div>
                 ))}
               </div>

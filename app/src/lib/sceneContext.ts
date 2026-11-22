@@ -4,6 +4,7 @@ import type { Loc, LocationsData } from './locations'
 import type { Board, BoardImage } from './moodboard'
 import type { Prop } from './props'
 import type { BScene } from './breakdown'
+import { linkedTo, type Look, type LooksData } from './makeupHair'
 import { shotDayId, type Placement, type Schedule, type ShootDay, type ShotPlacement } from './schedule'
 
 /**
@@ -20,7 +21,11 @@ export interface SceneContextInput {
   boards?: { boards: Board[]; links: Map<string, string[]>; images: Map<string, BoardImage[]> }
   schedule?: { schedules: Schedule[]; days: ShootDay[]; placements: Placement[]; shotPlacements: ShotPlacement[] }
   breakdown?: BScene
+  looks?: LooksData
 }
+
+/** The looks chosen for one actor in a scene. `person` is null for looks that name no actor (they apply to any actor in the scene). */
+export interface LookGroup { person: CrewRow | null; looks: Look[] }
 
 export interface WhenInfo { block: Schedule; day: ShootDay; dayNo: number; dayCount: number }
 export interface SceneContext {
@@ -30,6 +35,7 @@ export interface SceneContext {
   boards: { board: Board; images: BoardImage[] }[]
   when: WhenInfo | null
   breakdown: BScene | undefined
+  looks: LookGroup[]
 }
 
 const linked = (allScenes: boolean | undefined, ids: string[] | undefined, sceneId: string) => Boolean(allScenes) || (ids ?? []).includes(sceneId)
@@ -62,15 +68,38 @@ export function sceneContext(input: SceneContextInput): SceneContext {
   const boards = (input.boards?.boards ?? []).filter((b) => linked(b.all_scenes, input.boards?.links.get(b.id), sceneId))
     .map((board) => ({ board, images: input.boards?.images.get(board.id) ?? [] }))
 
+  const cast = rows.filter((r) => r.kind === 'cast')
   return {
-    cast: rows.filter((r) => r.kind === 'cast'), crew: rows.filter((r) => r.kind === 'crew'),
+    cast, crew: rows.filter((r) => r.kind === 'crew'),
     locations, props, gear, boards, when, breakdown: input.breakdown,
+    looks: looksForShot(input, cast),
   }
+}
+
+/** The looks of a scene by actor: every actor of the scene (with an empty list when none is chosen), then looks that name nobody. */
+export function looksForShot(input: Pick<SceneContextInput, 'sceneId' | 'looks' | 'people'>, cast: CrewRow[]): LookGroup[] {
+  const d = input.looks
+  if (!d) return []
+  const here = d.looks.filter((l) => linkedTo(l, d.scenes.get(l.id), input.sceneId))
+  const peopleOf = (l: Look) => d.people.get(l.id) ?? []
+  const groups: LookGroup[] = cast.map((person) => ({ person, looks: here.filter((l) => peopleOf(l).includes(person.id)) }))
+  // an actor named on a look for this scene who is not on the scene's cast list still shows
+  const have = new Set(cast.map((r) => r.id))
+  for (const l of here) for (const id of peopleOf(l)) {
+    if (have.has(id)) continue
+    const person = input.people?.rows.find((r) => r.id === id)
+    if (!person) continue
+    have.add(id)
+    groups.push({ person, looks: here.filter((x) => peopleOf(x).includes(id)) })
+  }
+  const anyActor = here.filter((l) => peopleOf(l).length === 0)
+  if (anyActor.length) groups.push({ person: null, looks: anyActor })
+  return groups
 }
 
 /** The breakdown boxes the Needs tab shows (those with text), in the order of the sheet. */
 export const NEEDS_BOXES = [
-  { key: 'extras', label: 'Extras' }, { key: 'wardrobe', label: 'Wardrobe' }, { key: 'hair_makeup', label: 'Hair and make-up' },
+  { key: 'extras', label: 'Extras' }, { key: 'wardrobe', label: 'Wardrobe' }, { key: 'hair_makeup', label: 'Makeup and hair' },
   { key: 'sound', label: 'Sound' }, { key: 'special_effects', label: 'Special effects' }, { key: 'vfx', label: 'VFX' },
 ] as const
 export const LOOK_BOXES = [{ key: 'synopsis', label: 'Synopsis' }, { key: 'camera', label: 'Camera' }, { key: 'notes', label: 'Notes' }] as const

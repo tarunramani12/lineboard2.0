@@ -102,8 +102,9 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9)
   if (!s.cast.length) { doc.text('No cast is listed for these scenes in the breakdown.', M, y + 3); y += 6 }
   for (const c of s.cast) {
-    need(6); doc.text(star('cast:' + c.id) + c.character, cx[0], y + 3.5); doc.text(c.actor || 'Not cast yet', cx[1], y + 3.5)
+    need(c.look ? 10 : 6); doc.text(star('cast:' + c.id) + c.character, cx[0], y + 3.5); doc.text(c.actor || 'Not cast yet', cx[1], y + 3.5)
     doc.text(c.makeup || '-', cx[2], y + 3.5); doc.text(c.call || s.general_call || '-', cx[3], y + 3.5); y += 5.5
+    if (c.look) { doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.text(fit('Look: ' + c.look, 120)[0] ?? '', cx[0], y + 2); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); y += 4 }
   }
   if (o.diff.removed.cast.length) { doc.setFont('helvetica', 'italic'); doc.text(`Removed: ${o.diff.removed.cast.join(', ')}`, M, y + 3.5); y += 5; doc.setFont('helvetica', 'normal') }
 

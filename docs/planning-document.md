@@ -407,6 +407,15 @@ The shot's owning team edits the shot. The VFX team and the Sound team can add t
 - The Breakdown's "Makeup and hair" box stays as Direction's free note for the scene.
 - Built (migrations 0059 and 0060): `makeup_hair_looks`, `makeup_hair_look_people`, `makeup_hair_look_scenes`, `makeup_hair_pictures`, bucket `makeup-hair`.
 
+## 14c. Continuity
+
+- A table of continuity entries, so the next shot can match the last one. An entry has one or more pictures (with optional captions), one department, one or more scenes (or All scenes), an optional title and notes.
+- Anyone with edit access adds entries: every team has edit level on Continuity by default, so heads of department and people given Read, Write add entries for their own department. The owner and admins add and change entries for any department.
+- An entry is changed or deleted by the editors of the department it is tagged with, and by the owner and admins. Every team reads every entry.
+- The shot dialog has a read-only Continuity tab with every department's entries for the shot's scene (title, department, notes, pictures, link to the entry).
+- Pictures live in a private bucket and count toward the project's picture limit. The backup zip holds the tables and the pictures.
+- Built (migrations 0061 and 0062): `continuity_entries`, `continuity_entry_scenes`, `continuity_images`, bucket `continuity`. Not built: a PDF, comparing today's picture with the previous day's.
+
 ## 15. Schedule
 
 - A list of schedules. Each schedule is a block of shoot days with a name, start date and end date.

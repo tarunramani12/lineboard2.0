@@ -5,7 +5,7 @@ import { ShotForm, type ShotFormProps } from './ShotForm'
 import type { Frame } from '../lib/storyboard'
 import type { Scene } from '../lib/types'
 import type { Shot } from '../lib/shots'
-import { LookTab, NeedsTab, PeopleTab, WhereTab, useShotContext, type ContextTab } from './ShotContext'
+import { CameraTab, ContinuityTab, LightingTab, LookTab, MakeupTab, NeedsTab, PeopleTab, WhereTab, useShotContext, type ContextTab } from './ShotContext'
 
 /**
  * The one dialog of a shot: Details (the shot's fields) and Frame (its storyboard picture) as two tabs.
@@ -24,9 +24,11 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
   const close = () => { if (closeFrame.current) closeFrame.current(); else form.onClose() }
   const title = shot ? 'Shot' : 'New shot'
   const sc = useShotContext(scene, shot)
-  const TABS: [ContextTab, string][] = [['people', 'Cast'], ['where', 'Where and when'], ['needs', 'Needs'], ['look', 'Look']]
+  // Continuity comes right after Frame (owner, 2026-11-22).
+  const TABS: [ContextTab, string][] = [['continuity', 'Continuity'], ['people', 'Cast'], ['makeup', 'Makeup and hair'], ['where', 'Where and when'], ['needs', 'Needs'], ['look', 'Moodboard'], ['camera', 'Camera'], ['lighting', 'Lighting']]
   return (
-    <Dialog bare wide title={title} onClose={close}>
+    <>
+    <Dialog bare wide title={title} onClose={close} hidden={tab === 'frame'}>
       <div className="lb-seg lb-seg--scroll" role="group" aria-label="Part of the shot">
         <button type="button" aria-pressed={tab === 'details'} aria-current={tab === 'details' ? 'true' : undefined} onClick={() => setTab('details')}>Details</button>
         <button type="button" aria-pressed={tab === 'frame'} aria-current={tab === 'frame' ? 'true' : undefined} disabled={!shot} onClick={() => setTab('frame')}>Frame</button>
@@ -38,15 +40,18 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
         <ShotForm {...form} onClose={close} />
       </div>
       {tab === 'people' && <div className="lb-tabbody"><PeopleTab s={sc} /></div>}
+      {tab === 'makeup' && <div className="lb-tabbody"><MakeupTab s={sc} /></div>}
       {tab === 'where' && <div className="lb-tabbody"><WhereTab s={sc} /></div>}
       {tab === 'needs' && <div className="lb-tabbody"><NeedsTab s={sc} /></div>}
       {tab === 'look' && <div className="lb-tabbody"><LookTab s={sc} /></div>}
-      <div className="lb-tabbody" hidden={tab !== 'frame'}>
-        {shot
-          ? <FrameEditor shot={shot} scene={scene} frame={frame} canEdit={canEditFrame} urls={urls} usedByOthers={usedByOthers} capBytes={capBytes} showUsage={showUsage}
-              pid={pid} ratio={ratio} onClose={form.onClose} onSaved={form.onSaved} closeRef={closeFrame} />
-          : <p className="lb-caption">Save the shot first, then add its frame here.</p>}
-      </div>
+      {tab === 'continuity' && <div className="lb-tabbody"><ContinuityTab s={sc} /></div>}
+      {tab === 'camera' && <div className="lb-tabbody"><CameraTab s={sc} /></div>}
+      {tab === 'lighting' && <div className="lb-tabbody"><LightingTab s={sc} /></div>}
     </Dialog>
+    {tab === 'frame' && shot && (
+      <FrameEditor shot={shot} scene={scene} frame={frame} canEdit={canEditFrame} urls={urls} usedByOthers={usedByOthers} capBytes={capBytes} showUsage={showUsage}
+        pid={pid} ratio={ratio} onClose={form.onClose} onSaved={form.onSaved} closeRef={closeFrame} />
+    )}
+    </>
   )
 }

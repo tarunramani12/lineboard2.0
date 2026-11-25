@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Icon } from './ui'
+import { FullPage } from './FullPage'
 import { friendlyError } from '../lib/errors'
 import { PEN_COLORS, PEN_DEFAULT } from '../lib/penColors'
 import { type Shot } from '../lib/shots'
@@ -41,6 +42,8 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
   const isDone = Boolean(frame?.done)
   const flatUrl = frame?.flat_path ? urls?.get(frame.flat_path) : undefined
   const bytes = layers.reduce((n, l) => n + l.bytes, 0)
+  const initial = useRef(JSON.stringify([frame?.layers ?? [], frame?.strokes ?? []]))
+  const dirty = !isDone && JSON.stringify([layers, strokes]) !== initial.current
 
   // load the pictures of the layers this frame already has
   useEffect(() => {
@@ -141,7 +144,7 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
   }
   const fail = (e: unknown) => setError(/image_cap_reached/.test(String((e as { message?: string })?.message)) ? `This project has reached its storyboard size limit of ${mb(capBytes)} MB. Delete a frame, or ask the admin to raise the limit.` : friendlyError(e))
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setBusy(true); setError(null)
     try {
       await writeRow({ layers, strokes, flat_path: null, done: false, bytes })
@@ -149,7 +152,8 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
       const keep = new Set(layers.map((l) => l.path))
       await removeFiles((frame?.layers ?? []).map((l) => l.path).filter((p) => !keep.has(p)))
       onSaved(); onClose()
-    } catch (e) { fail(e) } finally { setBusy(false) }
+      return true
+    } catch (e) { fail(e); return false } finally { setBusy(false) }
   }
   async function markDone() {
     if (!layers.some((l) => l.visible) && strokes.length === 0) { setError('Add a picture or draw something first.'); return }
@@ -194,8 +198,16 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
   }
 
   const used = usedByOthers + bytes
-  return (
+  const actions = canEdit ? (
     <>
+      {isDone && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={reopen}>Reopen to edit</button>}
+      {!isDone && <button className="lb-btn" disabled={busy || Boolean(working) || !dirty} onClick={() => void save()}>{busy ? 'Saving' : 'Save sketch'}</button>}
+      {!isDone && <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(working)} onClick={markDone}><Icon name="check" /> Mark done</button>}
+    </>
+  ) : undefined
+  return (
+    <FullPage label={<><b>Storyboard frame</b> · {scene.heading || 'No heading yet'}</>} dirty={dirty && canEdit} onDiscard={close} onSave={canEdit ? save : undefined} actions={actions}
+      notes={error ? <p className="lb-error" role="alert">{error}</p> : undefined}>
         <div className="lb-spread">
           <span className="lb-caption">{scene.heading || 'No heading yet'} · {shot.description || 'No description'}</span>
           {isDone ? <Badge kind="plain"><Icon name="check" /> Done</Badge> : <Badge kind="plain">Sketch</Badge>}
@@ -249,16 +261,7 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
           </>
         )}
         <p className="lb-caption">{showUsage ? `This project uses ${mb(used)} MB of ${mb(capBytes)} MB for storyboard pictures. ` : ''}Marking a frame done flattens it into one picture and frees the space the layers used.</p>
-        {error && <p className="lb-error" role="alert">{error}</p>}
-        <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
-          <span className="lb-row">{canEdit && frame && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={deleteFrame}>Delete frame</button>}</span>
-          <span className="lb-row">
-            <button className="lb-btn" onClick={close}>Close</button>
-            {canEdit && isDone && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={reopen}>Reopen to edit</button>}
-            {canEdit && !isDone && <button className="lb-btn" disabled={busy || Boolean(working)} onClick={save}>Save sketch</button>}
-            {canEdit && !isDone && <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(working)} onClick={markDone}><Icon name="check" /> Mark done</button>}
-          </span>
-        </div>
-    </>
+        {canEdit && frame && <div className="lb-actions" style={{ justifyContent: 'flex-start' }}><button className="lb-btn lb-btn--danger" disabled={busy} onClick={deleteFrame}>Delete frame</button></div>}
+    </FullPage>
   )
 }

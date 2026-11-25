@@ -5,7 +5,7 @@ import { hasPasswordLogin, passwordProblem, signInWithProvider, useAuth } from '
 import { friendlyError } from '../lib/errors'
 import { kickEmail } from '../lib/email'
 import { supabase, supabaseConfigured } from '../lib/supabase'
-import { Badge, Banner, Choice, Dialog, EmptyState, Field, Icon, Wordmark, useAction, useOnline } from '../components/ui'
+import { Badge, Banner, CollapseCard, Choice, Dialog, EmptyState, Field, Icon, Wordmark, useAction, useOnline } from '../components/ui'
 import { clearPictureCache } from '../lib/pictureCache'
 import { clearOfflineData } from '../lib/offline'
 import { signInReturnPath } from '../lib/returnPath'
@@ -507,35 +507,30 @@ export function Settings() {
       <main className="lb-account">
         <PageHeader title="Account settings" />
         {saved && <Banner lead="Saved">{saved}</Banner>}
-        <form className="lb-card lb-stack" onSubmit={saveName}>
-          <h2 className="lb-heading">Profile</h2>
+        <CollapseCard id="profile" title="Profile"><form className="lb-stack" onSubmit={saveName}>
           <Field label="Full name" value={shown} onChange={(e) => setName(e.target.value)} />
           <Field label="Email" value={user?.email ?? ''} readOnly className="lb-input lb-input--ro" hint="Your email is how invites find you. It cannot be changed here." />
           {profileAct.error && <p className="lb-error" role="alert">{profileAct.error}</p>}
           <div><button className="lb-btn" disabled={profileAct.busy || !shown.trim()}>Save name</button></div>
-        </form>
-        {withPassword && <form className="lb-card lb-stack" onSubmit={savePw}>
-          <h2 className="lb-heading">Password</h2>
+        </form></CollapseCard>
+        {withPassword && <CollapseCard id="password" title="Password"><form className="lb-stack" onSubmit={savePw}>
           <Field label="Current password" type="password" autoComplete="current-password" value={curPw} onChange={(e) => setCurPw(e.target.value)}
             hint="Asked every time, so someone using your signed-in device cannot change it." />
           <Field label="New password" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)}
             error={pwProblem} hint="At least 8 characters, with a letter and a number." />
           {pwAct.error && <p className="lb-error" role="alert">{pwAct.error}</p>}
           <div><button className="lb-btn" disabled={pwAct.busy || !pw || !curPw || Boolean(pwProblem)}>Change password</button></div>
-        </form>}
+        </form></CollapseCard>}
         {appAdmin.data === true && (
-          <div className="lb-card lb-stack">
-            <h2 className="lb-heading">App admin</h2>
+          <CollapseCard id="admin" title="App admin">
             <p className="lb-caption">Counts and sizes for the whole app: accounts, projects, storage and email. Only app admins see this.</p>
             <div><Link to="/usage" className="lb-btn">Open usage dashboard</Link></div>
-          </div>
+          </CollapseCard>
         )}
-        <div className="lb-card lb-stack">
-          <h2 className="lb-heading">Sign out</h2>
+        <CollapseCard id="signout" title="Sign out">
           <div><button className="lb-btn" onClick={async () => { await supabase.auth.signOut(); await clearPictureCache(); await clearOfflineData(); qc.clear(); nav('/signin', { replace: true, state: { from: '/' } }) }}>Sign out</button></div>
-        </div>
-        <div className="lb-card lb-stack">
-          <h2 className="lb-heading lb-red">Delete account</h2>
+        </CollapseCard>
+        <CollapseCard id="delete" title={<span className="lb-red">Delete account</span>}>
           {blocked ? (
             <>
               <p>You own {owned.data!.length === 1 ? 'a project' : 'projects'}. An account cannot close while it owns a live project. Transfer each one to another member, or delete it, first.</p>
@@ -545,7 +540,7 @@ export function Settings() {
             <p>Your sign-in and name are removed. Anything you entered on a project stays, shown as Former member.</p>
           )}
           <div><button className="lb-btn lb-btn--danger" disabled={blocked || owned.isLoading} onClick={() => setDeleting(true)}>Delete my account</button></div>
-        </div>
+        </CollapseCard>
       </main>
       {deleting && (
         <Dialog title="Delete your account?" onClose={() => setDeleting(false)}>

@@ -4,6 +4,7 @@ import type { Loc, LocationsData } from './locations'
 import type { Board, BoardImage } from './moodboard'
 import type { Prop } from './props'
 import type { BScene } from './breakdown'
+import { entriesForScene, type ContEntry, type ContinuityData } from './continuity'
 import { linkedTo, type Look, type LooksData } from './makeupHair'
 import { shotDayId, type Placement, type Schedule, type ShootDay, type ShotPlacement } from './schedule'
 
@@ -22,6 +23,7 @@ export interface SceneContextInput {
   schedule?: { schedules: Schedule[]; days: ShootDay[]; placements: Placement[]; shotPlacements: ShotPlacement[] }
   breakdown?: BScene
   looks?: LooksData
+  continuity?: ContinuityData
 }
 
 /** The looks chosen for one actor in a scene. `person` is null for looks that name no actor (they apply to any actor in the scene). */
@@ -36,6 +38,7 @@ export interface SceneContext {
   when: WhenInfo | null
   breakdown: BScene | undefined
   looks: LookGroup[]
+  continuity: ContEntry[]
 }
 
 const linked = (allScenes: boolean | undefined, ids: string[] | undefined, sceneId: string) => Boolean(allScenes) || (ids ?? []).includes(sceneId)
@@ -73,6 +76,7 @@ export function sceneContext(input: SceneContextInput): SceneContext {
     cast, crew: rows.filter((r) => r.kind === 'crew'),
     locations, props, gear, boards, when, breakdown: input.breakdown,
     looks: looksForShot(input, cast),
+    continuity: input.continuity ? entriesForScene(input.continuity, sceneId) : [],
   }
 }
 

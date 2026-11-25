@@ -29,7 +29,7 @@ export function navState(b: Bundle, s: SectionDef): { locked: boolean; tag: stri
 }
 
 /** Short names for the phone bar, where each item is narrow. */
-const DOCK_NAME: Record<string, string> = { '': 'Overview', script: 'Script', shots: 'Shots', bible: 'Bible', breakdown: 'Breakdown', cast: 'Crew', locations: 'Locations', props: 'Props', equipment: 'Gear', 'makeup-hair': 'Makeup', schedule: 'Schedule', callsheets: 'Call sheets', team: 'Team', export: 'Settings' }
+const DOCK_NAME: Record<string, string> = { '': 'Overview', script: 'Script', shots: 'Shots', bible: 'Bible', breakdown: 'Breakdown', cast: 'Crew', locations: 'Locations', props: 'Props', equipment: 'Gear', 'makeup-hair': 'Makeup', continuity: 'Continuity', camera: 'Camera', lighting: 'Lighting', schedule: 'Schedule', callsheets: 'Call sheets', team: 'Team', export: 'Settings' }
 
 /** Phone only: one row along the bottom that swipes sideways. The current section scrolls into view. */
 function SectionDock({ b, pid, pending }: { b: Bundle; pid: string; pending: number }) {
@@ -163,11 +163,14 @@ export default function ProjectLayout() {
         <Link to="/settings" className="lb-avatar lb-phone-only" aria-label="Account">{(user?.email ?? '?').charAt(0).toUpperCase()}</Link>
       </header>
       </HeaderShell>
-      <HeaderSlot />
       {!online && <Banner kind="quiet" lead="Offline">Read-only. Changes need a connection.</Banner>}
       <div className={'lb-layout' + (sideHidden ? ' is-side-hidden' : '')}>
         <aside className="lb-side"><SectionNav b={b} pid={pid!} pending={pending} hidden={sideHidden} onToggle={toggleSide} /></aside>
-        <main className="lb-content"><Outlet context={ctx} /></main>
+        {/* The page's info bar and quick bar sit in the right column, above the page body and beside the section list. */}
+        <div className="lb-main">
+          <HeaderSlot />
+          <main className="lb-content"><Outlet context={ctx} /></main>
+        </div>
       </div>
       <div className="lb-bottombar"><SectionDock b={b} pid={pid!} pending={pending} /></div>
     </>

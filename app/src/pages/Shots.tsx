@@ -55,7 +55,7 @@ export default function Shots() {
   const def = SECTIONS.find((s) => s.path === 'shots')!
   const st = navState(b, def)
   const canAdd = teamsIEdit(b).length > 0
-  const [dlg, setDlg] = useState<{ shotId: string | null; sceneId: string; after: string | null; tab?: 'details' | 'frame' | 'people' | 'where' | 'needs' | 'look' } | null>(null)
+  const [dlg, setDlg] = useState<{ shotId: string | null; sceneId: string; after: string | null; tab?: 'details' | 'frame' | 'people' | 'makeup' | 'where' | 'needs' | 'look' } | null>(null)
   const online = useOnline()
   const framesQ = useFrames(pid)
   const frames = useMemo(() => framesQ.data ?? new Map<string, Frame>(), [framesQ.data])

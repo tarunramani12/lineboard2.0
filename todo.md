@@ -2,7 +2,26 @@
 
 The single list of open tasks. Read it at the start of every session, tick items when done, add new ones as they come up. Never put keys, secrets or passwords here.
 
-Last updated: 2026-11-15
+Last updated: 2026-11-22
+
+## Full-page editors (2026-11-25)
+- [x] Lighting diagram and Storyboard frame now open as a full page like the script editor: Save and a close cross at the top right, asks before closing with unsaved changes (`components/FullPage.tsx`). Lighting diagrams have a Pen, Eraser, Undo stroke and Clear drawing (strokes saved inside the diagram's shapes, no migration). tsc, 186 unit tests and the build pass.
+- [x] DEPLOYED 2026-11-25 (f04453e4). [ ] NOT looked at in a browser, NOT committed: draw on a diagram with a finger and pencil, Save and X on a diagram and a frame, the unsaved-changes question, dark mode pen colour, Picture and PDF download with strokes, phone width
+
+## Header layout and Camera section (2026-11-22)
+- [x] Info bar and quick bar moved into the right column beside the section list, floating rounded panels (tablet and desktop). [ ] Owner to check on the iPad: scrolling keeps the bars fixed, Account pages, dark mode, a crowded quick bar; [ ] commit; [ ] deploy
+- [x] Camera section built (gear checklist, camera report, camera test), Lighting and grip built (gear list, lighting diagrams with a drawing), Shots page Camera and Lighting tabs (camera report takes only, diagrams only). 0063 applied live; tsc, 186 unit tests, 36 database suites and the build pass.
+- [x] 0064 run by the owner, 0065 applied (Camera has no old Gear page), both verified, app DEPLOYED 2026-11-22 (1793ddf8)
+- [ ] Decide: lock Lighting and grip out of the old Gear page too (it has its own gear list now)
+- [ ] Browser test with a confirmed test account after 0064: a camera head adds a gear item and ticks Out and In, a roll with takes (scene picker, copy row), a camera test with clips, a lighting diagram drawn on the iPad with a finger and a pencil (place, move, turn, copy, delete, fixture key row added for a numbered light), Picture and PDF downloads, the Camera and Lighting tabs in a shot, a cast member sees neither, phone width of the typed-into tables
+- [ ] Optional: copy a gear list from an earlier block; pictures on camera test clips; the diagram drawing inside the PDF
+- [ ] Team and access: use the collapsible cards (`CollapseCard`) like Export and settings and Account settings (owner, 2026-11-22)
+- [ ] Not committed to git yet (say 'commit' when you want it)
+- [x] Shot dialog tab order: Details, Frame, Continuity, then Cast, Makeup and hair, Where and when, Needs, Moodboard (tsc and tests pass; NOT looked at in a browser, NOT deployed)
+- [ ] Lighting and grip section: gear list (own table like the camera checklist: item, category, qty, size/rating, serial no., supplier, prep and return date, Out, In, scenes, notes) and Lighting diagram table (one row per diagram, several per scene; opens a drawing area plus setup facts, fixture key and practicals). Fields suggested 2026-11-22, owner has not approved them yet
+- [ ] Shots page, read-only context: from Lighting and grip show ONLY the lighting diagrams of the scene (not the gear list); from Camera show only the camera report
+- [ ] PARKED: Camera Setup page (one row per camera with every setting, plus a LUT library: name, version, input, output, monitor or recorded)
+- [ ] PARKED: framing chart PDF, camera plan sheet, rental quote (owner said no costs)
 
 ## Data model rebuild (owner said go 2026-11-17)
 - [x] 0046 written and tested locally (57 checks), app screens built. [ ] Owner pastes 0046 in the SQL Editor; [ ] live Chrome test; [ ] deploy; [ ] docs/planning-document.md update
@@ -180,3 +199,8 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 - [ ] Browser test with a confirmed test account: add a look with two actors, two scenes and a picture, open a shot and see the look under the actor, Camera sees nothing, call sheet line and hint, PDF, phone width
 - [x] Deployed 2026-11-22. [x] Committed ed3a79e (not pushed)
 - [ ] Decide: scene search on the Makeup and hair page; Usage dashboard storage total to count looks' pictures
+
+## Continuity (2026-11-22)
+- [x] 0061 and 0062 applied and verified; page, shot tab, backup built; 180 unit tests, 35 database checks
+- [x] Deployed 2026-11-22. [ ] Commit (say 'commit')
+- [ ] Browser test with a confirmed test account: add an entry with two pictures for Camera and two scenes, see it read only in a shot of that scene, Art cannot change it, the department filter

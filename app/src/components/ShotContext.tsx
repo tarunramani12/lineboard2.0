@@ -11,6 +11,7 @@ import { displayName, useCastCrew, usePeopleUrls, type CrewRow } from '../lib/ca
 import { useItems } from '../lib/items'
 import { openInMapsUrl, useLocationUrls, useLocations } from '../lib/locations'
 import { useMoodBoards } from '../lib/moodboard'
+import { teamName, useContUrls, useContinuity } from '../lib/continuity'
 import { minutesText, useLookUrls, useMakeupHair } from '../lib/makeupHair'
 import { levelFor } from '../lib/project'
 import { useProps } from '../lib/props'
@@ -18,8 +19,11 @@ import { LOOK_BOXES, NEEDS_BOXES, filledBoxes, sceneContext, type SceneContext }
 import { formatDate, useScheduleData } from '../lib/schedule'
 import type { Scene } from '../lib/types'
 import type { Look } from '../lib/makeupHair'
+import { takeCount, takesForScene, useCameraReports } from '../lib/camera'
+import { diagramsForScene, useLighting } from '../lib/lighting'
+import { DiagramCanvas } from './DiagramCanvas'
 
-export type ContextTab = 'people' | 'where' | 'needs' | 'look'
+export type ContextTab = 'people' | 'makeup' | 'where' | 'needs' | 'look' | 'continuity' | 'camera' | 'lighting'
 
 /** What the four context tabs need, read live from the tables the other pages own. Nothing is stored on the shot. */
 export function useShotContext(scene: Scene, shot: { id: string; scene_id: string; position: number } | null) {
@@ -34,8 +38,17 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
   const sheets = useCallSheets(pid, false).data
   const seeMakeup = levelFor(b, 'makeup_hair') !== 'none'
   const looks = useMakeupHair(pid, seeMakeup).data
+  const seeCont = levelFor(b, 'continuity') !== 'none'
+  const continuity = useContinuity(pid, seeCont).data
+  // Camera and Lighting: only what is filled in for this scene (the camera report's takes, the lighting diagrams). Not the camera test or either gear list.
+  const seeCamera = levelFor(b, 'camera') !== 'none'
+  const cameraData = useCameraReports(pid, seeCamera).data
+  const camera = useMemo(() => takesForScene(cameraData, scene.id), [cameraData, scene.id])
+  const seeLighting = levelFor(b, 'lighting') !== 'none'
+  const lighting = useLighting(pid, seeLighting).data
+  const diagrams = useMemo(() => diagramsForScene(lighting, scene.id), [lighting, scene.id])
   const see = {
-    makeup: seeMakeup,
+    makeup: seeMakeup, continuity: seeCont,
     people: levelFor(b, 'cast_crew') !== 'none',
     locations: levelFor(b, 'locations') !== 'none',
     schedule: levelFor(b, 'schedule') !== 'none',
@@ -49,9 +62,9 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
     people: see.people ? people : undefined, locations: see.locations ? locations : undefined,
     props: see.props ? props : undefined, gear: see.gear ? gear : undefined, boards: see.mood ? boards : undefined,
     schedule: see.schedule ? schedule : undefined, breakdown: see.breakdown ? breakdown : undefined,
-    looks: see.makeup ? looks : undefined,
+    looks: see.makeup ? looks : undefined, continuity: see.continuity ? continuity : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [scene.id, shot?.id, people, locations, props, gear, boards, schedule, breakdown, looks, see.makeup, see.people, see.locations, see.props, see.gear, see.mood, see.schedule, see.breakdown])
+  }), [scene.id, shot?.id, people, locations, props, gear, boards, schedule, breakdown, looks, continuity, see.continuity, see.makeup, see.people, see.locations, see.props, see.gear, see.mood, see.schedule, see.breakdown])
   const generalCall = useMemo(() => {
     if (!ctx.when || !sheets) return ''
     const sheet = sheets.sheets.get(ctx.when.day.id)
@@ -61,14 +74,19 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
   const needsBoxes = filledBoxes(ctx.breakdown, NEEDS_BOXES), lookBoxes = filledBoxes(ctx.breakdown, LOOK_BOXES)
   const counts: Record<ContextTab, number> = {
     people: ctx.cast.length,
+    makeup: ctx.looks.reduce((n, g) => n + g.looks.length, 0),
     where: ctx.locations.length + (ctx.when ? 1 : 0),
     needs: ctx.props.length + ctx.gear.length + needsBoxes.length,
     look: ctx.boards.length + lookBoxes.length,
+    continuity: ctx.continuity.length,
+    camera: takeCount(camera),
+    lighting: diagrams.length,
   }
   const visible: Record<ContextTab, boolean> = {
-    people: see.people, where: see.locations || see.schedule, needs: see.props || see.gear || see.breakdown, look: see.mood || see.breakdown,
+    people: see.people, makeup: see.makeup, where: see.locations || see.schedule, needs: see.props || see.gear || see.breakdown, look: see.mood || see.breakdown, continuity: see.continuity,
+    camera: seeCamera && counts.camera > 0, lighting: seeLighting && counts.lighting > 0,
   }
-  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see }
+  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, camera, diagrams, lightData: lighting }
 }
 type ShotCtx = ReturnType<typeof useShotContext>
 
@@ -81,10 +99,29 @@ const Part = ({ title, to, link, children }: { title: string; to?: string; link?
 )
 
 export function PeopleTab({ s }: { s: ShotCtx }) {
-  const { pid } = useOutletContext<Ctx>()
   const paths = s.ctx.cast.map((r) => r.picture_path).filter((x): x is string => Boolean(x))
   const urls = usePeopleUrls(paths).data
   const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null)
+  const row = (r: CrewRow) => {
+    const name = displayName(r) || r.character || r.role || 'Someone', src = r.picture_path ? urls?.get(r.picture_path) : undefined
+    const role = r.kind === 'cast' ? (r.character ? `as ${r.character}` : r.role) : r.role
+    return (
+      <div key={r.id} className="lb-row" style={{ alignItems: 'center' }}>
+        <PersonPhoto name={name} src={src} size={40} onOpen={src ? () => setPhoto({ src, name }) : undefined} />
+        <span className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{r.name || <span className="lb-muted">{r.kind === 'cast' ? 'Not cast yet' : 'No name'}</span>}</span><span className="lb-caption">{[role, r.kind === 'crew' ? r.department : ''].filter(Boolean).join(' · ') || '–'}</span></span>
+      </div>
+    )
+  }
+  return (
+    <div className="lb-stack">
+      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew">{s.ctx.cast.length ? s.ctx.cast.map(row) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}</Part>
+      {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
+    </div>
+  )
+}
+
+export function MakeupTab({ s }: { s: ShotCtx }) {
+  const { pid } = useOutletContext<Ctx>()
   const looksData = useMakeupHair(pid, s.see.makeup).data
   const lookPaths = s.ctx.looks.flatMap((g) => g.looks.map((l) => looksData?.pictures.get(l.id)?.[0]?.path)).filter((x): x is string => Boolean(x))
   const lookUrls = useLookUrls(lookPaths).data
@@ -100,39 +137,13 @@ export function PeopleTab({ s }: { s: ShotCtx }) {
       </li>
     )
   }
-  const looksOf = (id: string) => s.ctx.looks.find((g) => g.person?.id === id)?.looks ?? []
-  const anyActor = s.ctx.looks.find((g) => g.person === null)?.looks ?? []
-  const castIds = new Set(s.ctx.cast.map((r) => r.id))
-  const others = s.ctx.looks.filter((g) => g.person && !castIds.has(g.person.id))   // named on a look for this scene, not on its cast list
-  const row = (r: CrewRow) => {
-    const name = displayName(r) || r.character || r.role || 'Someone', src = r.picture_path ? urls?.get(r.picture_path) : undefined
-    const role = r.kind === 'cast' ? (r.character ? `as ${r.character}` : r.role) : r.role
-    return (
-      <div key={r.id} className="lb-row" style={{ alignItems: 'center' }}>
-        <PersonPhoto name={name} src={src} size={40} onOpen={src ? () => setPhoto({ src, name }) : undefined} />
-        <span className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{r.name || <span className="lb-muted">{r.kind === 'cast' ? 'Not cast yet' : 'No name'}</span>}</span><span className="lb-caption">{[role, r.kind === 'crew' ? r.department : ''].filter(Boolean).join(' · ') || '–'}</span></span>
-      </div>
-    )
-  }
+  const names = new Map(s.ctx.cast.map((r) => [r.id, displayName(r) || r.character || 'Actor']))
+  const groups = s.ctx.looks
   return (
     <div className="lb-stack">
-      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew">{s.ctx.cast.length ? s.ctx.cast.map((r) => {
-        const mine = looksOf(r.id)
-        return (
-          <div key={r.id} className="lb-stack" style={{ gap: 2 }}>
-            {row(r)}
-            {s.see.makeup && (
-              <div style={{ marginLeft: 50 }}>
-                <span className="lb-caption">Makeup and hair</span>
-                {mine.length > 0 ? <ul className="lb-looklist">{mine.map(lookItem)}</ul> : anyActor.length > 0 ? <p className="lb-caption" style={{ margin: 0 }}>No look chosen for this actor. See the looks for any actor below.</p> : <p className="lb-caption" style={{ margin: 0 }}>No look set for this scene.</p>}
-              </div>
-            )}
-          </div>
-        )
-      }) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}</Part>
-      {s.see.makeup && others.map((g) => <Part key={g.person!.id} title={`Makeup and hair for ${g.person!.name || 'another actor'}`} to="../makeup-hair"><ul className="lb-looklist">{g.looks.map(lookItem)}</ul></Part>)}
-      {s.see.makeup && anyActor.length > 0 && <Part title={`Makeup and hair for any actor ${anyActor.length}`} to="../makeup-hair"><ul className="lb-looklist">{anyActor.map(lookItem)}</ul></Part>}
-      {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
+      {groups.length === 0 ? <Empty>No makeup or hair look is set for this scene yet.</Empty> : groups.map((g) => (
+        <Part key={g.person?.id ?? 'any'} title={g.person ? `Makeup and hair for ${names.get(g.person.id) ?? (g.person.name || 'another actor')}` : `Makeup and hair for any actor ${g.looks.length}`} to="../makeup-hair"><ul className="lb-looklist">{g.looks.map(lookItem)}</ul></Part>
+      ))}
     </div>
   )
 }
@@ -222,6 +233,93 @@ export function LookTab({ s }: { s: ShotCtx }) {
         </Part>
       )}
       {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
+    </div>
+  )
+}
+/** Continuity pictures for the shot's scene, read only: every department's entries, with the pictures to match. */
+export function ContinuityTab({ s }: { s: ShotCtx }) {
+  const { b, pid } = useOutletContext<Ctx>()
+  const data = useContinuity(pid, s.see.continuity).data
+  const paths = s.ctx.continuity.flatMap((e) => (data?.images.get(e.id) ?? []).map((i) => i.path))
+  const urls = useContUrls(paths).data
+  const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null)
+  return (
+    <div className="lb-stack">
+      <Part title={`Continuity ${s.ctx.continuity.length}`} to="../continuity">
+        {s.ctx.continuity.length === 0 ? <Empty>No continuity pictures are linked to this scene yet.</Empty> : s.ctx.continuity.map((e) => {
+          const imgs = data?.images.get(e.id) ?? []
+          const name = e.title || `${teamName(b.teams, e.team_id)} continuity`
+          return (
+            <div key={e.id} className="lb-stack" style={{ gap: 6 }}>
+              <span className="lb-body-strong">{name} <Badge kind="plain">{teamName(b.teams, e.team_id)}</Badge></span>
+              {e.notes && <span className="lb-bdtext">{e.notes}</span>}
+              {imgs.length > 0 && (
+                <div className="lb-mbpics">{imgs.map((i) => {
+                  const src = urls?.get(i.path)
+                  return src ? <button key={i.id} type="button" className="lb-mbpic-btn" onClick={() => setPhoto({ src, name: i.caption || name })} aria-label={`Open picture ${i.caption}`}><img src={src} alt={i.caption || name} loading="lazy" /></button> : null
+                })}</div>
+              )}
+            </div>
+          )
+        })}
+      </Part>
+      {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
+    </div>
+  )
+}
+/** The camera report's takes for the shot's scene, read only, one table per roll. Only the camera report is shown here (not the camera test or the gear checklist). */
+export function CameraTab({ s }: { s: ShotCtx }) {
+  const cell = { padding: '8px', whiteSpace: 'nowrap' as const, fontSize: 14 }
+  return (
+    <div className="lb-stack">
+      <Part title={`Camera report ${s.counts.camera}`} to="../camera/report">
+        {s.camera.length === 0 ? <Empty>Nothing is in the camera report for this scene yet.</Empty> : s.camera.map(({ report: r, takes }) => (
+          <div key={r.id} className="lb-stack" style={{ gap: 6 }}>
+            <span className="lb-body-strong">{[r.roll && `Roll ${r.roll}`, r.camera && `Camera ${r.camera}`, r.body, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `${r.white_balance} K`].filter(Boolean).join(' · ') || 'Camera report'}</span>
+            <div className="lb-scroll-x lb-rows">
+              <table aria-label={`Takes of roll ${r.roll}`}>
+                <thead><tr>{['Slate', 'Take', 'Lens', 'T-stop', 'Filter', 'ND', 'Focus', 'Circled', 'Notes'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                <tbody>{takes.map((t) => (
+                  <tr key={t.id}>
+                    <td style={cell}>{t.slate}</td><td style={cell}>{t.take}</td><td style={cell}>{t.lens}</td><td style={cell}>{t.t_stop}</td><td style={cell}>{t.filter}</td><td style={cell}>{t.nd}</td><td style={cell}>{t.focus_distance}</td>
+                    <td style={cell}>{t.circled ? 'Circled' : ''}{t.no_good ? ' No good' : ''}</td><td style={{ ...cell, whiteSpace: 'normal' }}>{t.notes}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </Part>
+    </div>
+  )
+}
+
+/** The lighting diagrams of the shot's scene, read only: the drawing and its fixture key. Only the diagrams are shown (not the gear list). */
+export function LightingTab({ s }: { s: ShotCtx }) {
+  const cell = { padding: '8px', whiteSpace: 'nowrap' as const, fontSize: 14 }
+  return (
+    <div className="lb-stack">
+      <Part title={`Lighting diagrams ${s.diagrams.length}`} to="../lighting/diagrams">
+        {s.diagrams.length === 0 ? <Empty>No lighting diagram is drawn for this scene yet.</Empty> : s.diagrams.map((d) => {
+          const fixtures = s.lightData?.fixtures.get(d.id) ?? []
+          const facts = [d.title, d.set_room, d.int_ext && d.int_ext.toUpperCase(), d.day_night && d.day_night.toUpperCase(), d.colour_temp && `${d.colour_temp} K`, d.key_stop && `Key stop ${d.key_stop}`, d.contrast_ratio && `Contrast ${d.contrast_ratio}`].filter(Boolean).join(' · ')
+          return (
+            <div key={d.id} className="lb-stack" style={{ gap: 6 }}>
+              <span className="lb-body-strong">{facts || 'Lighting diagram'}</span>
+              <DiagramCanvas shapes={d.shapes} onChange={() => undefined} disabled scale={d.scale} northDeg={d.north_deg} />
+              {fixtures.length > 0 && (
+                <div className="lb-scroll-x lb-rows">
+                  <table aria-label="Fixture key">
+                    <thead><tr>{['No.', 'Fixture', 'Role', 'W', 'Position', 'Intensity', 'Gel', 'Diffusion'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                    <tbody>{fixtures.map((f) => <tr key={f.id}><td style={cell}>{f.no}</td><td style={cell}>{f.fixture_type}</td><td style={cell}>{f.role}</td><td style={cell}>{f.power_w}</td><td style={cell}>{f.place}</td><td style={cell}>{f.intensity}</td><td style={cell}>{f.gel}</td><td style={cell}>{f.diffusion}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              )}
+              {d.notes && <span className="lb-bdtext">{d.notes}</span>}
+            </div>
+          )
+        })}
+      </Part>
     </div>
   )
 }

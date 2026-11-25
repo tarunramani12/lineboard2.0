@@ -3,7 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { useQueryClient } from '@tanstack/react-query'
 import type { Ctx } from '../components/ProjectLayout'
 import { navState } from '../components/ProjectLayout'
-import { Badge, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
+import { Badge, CollapseCard, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
 import { friendlyError } from '../lib/errors'
 import { useAuth } from '../lib/auth'
 import { KIND_LABEL, MAIL_DOMAIN, senderPreview, STATUS_LABEL, useOutbox } from '../lib/email'
@@ -17,6 +17,7 @@ import { removeFilesFolder } from '../lib/files'
 import { removePeopleFolder } from '../lib/castcrew'
 import { removeLocationFolder } from '../lib/locations'
 import { removeLookFolder } from '../lib/makeupHair'
+import { removeContFolder } from '../lib/continuity'
 import { supabase } from '../lib/supabase'
 import { PageHeader } from '../components/PageHeader'
 import { ALWAYS_SHOWN, useNavHidden } from '../lib/navPrefs'
@@ -78,6 +79,7 @@ export function ExportSettings() {
       await removeFilesFolder(pid).catch(() => undefined)   // and the files
       await removePeopleFolder(pid).catch(() => undefined)   // and the people's pictures
       await removeLookFolder(pid).catch(() => undefined)   // and the makeup and hair pictures
+      await removeContFolder(pid).catch(() => undefined)   // and the continuity pictures
       const { error } = await supabase.from('projects').delete().eq('id', pid)
       if (error) throw error
       return true
@@ -106,8 +108,7 @@ export function ExportSettings() {
   return (
     <>
       <PageHeader title="Export and settings" />
-      <section className="lb-card lb-stack">
-        <h2 className="lb-heading">Export</h2>
+      <CollapseCard id="export" title="Export">
         {isOwnerOrAdmin(b) ? (
           <div className="lb-stack">
             <p>Download a full backup of this project: every table, the script and the storyboard pictures, in one zip file. Keep it somewhere safe. The free hosting plan has no backups of its own.</p>
@@ -117,13 +118,12 @@ export function ExportSettings() {
             </div>
             {backError && <p className="lb-error" role="alert">{backError}</p>}
           </div>
-        ) : null}
-      </section>
+        ) : <p className="lb-caption">Only an admin can download a backup.</p>}
+      </CollapseCard>
       {isOwnerOrAdmin(b) && <MailSettings pid={pid} project={b.project} owner={isOwner(b)} />}
       <DepartmentsCard b={b} pid={pid} />
       <NavigationCard b={b} pid={pid} />
-      <section className="lb-card lb-stack" aria-label="PDFs and files">
-        <h2 className="lb-heading">PDFs for each department</h2>
+      <CollapseCard id="pdfs" title="PDFs for each department" label="PDFs and files">
         <p className="lb-caption lb-phone-hide">Only people with Read, Write download files, and only the breakdown sheets and their own department's pages, from the page itself. Everyone who can open the call sheets can download them. You only see the pages you have access to. A lock means your team cannot open that page.</p>
         <ul className="lb-unlist">
           {([['script', 'Script (screenplay layout, scene numbers)', 'script', 'script'], ['shots', 'Shots (shot list and storyboard)', 'shots', 'shots'], ['bible', 'Project bible', 'bible', 'bible'], ['breakdown', 'Breakdown', 'breakdown', 'breakdown'], ['cast', 'Cast and crew', 'cast', 'cast_crew'], ['locations', 'Locations', 'locations', 'locations'], ['makeup-hair', 'Makeup and hair', 'makeup-hair', 'makeup_hair'], ['props', 'Props, one per schedule', 'props', 'props'], ['equipment', 'Gear, one per schedule', 'equipment', 'equipment'], ['schedule', 'Schedule', 'schedule', 'schedule'], ['callsheets', 'Call sheets, one per shoot day', 'callsheets', 'call_sheets']] as const).map(([path, label, , key]) => {
@@ -136,17 +136,15 @@ export function ExportSettings() {
             )
           })}
         </ul>
-      </section>
+      </CollapseCard>
       {owner && (
-        <section className="lb-card lb-stack">
-          <h2 className="lb-heading">Transfer ownership</h2>
+        <CollapseCard id="transfer" title="Transfer ownership">
           <p>Hand this project to one of its admins. They become the main admin and you stay an admin. Only the admin can lock the script, delete the project or transfer it.</p>
           {admins.length === 0 && <p className="lb-caption">There is no admin yet. Make someone an admin in Team and access first.</p>}
           <div><button className="lb-btn" disabled={admins.length === 0} onClick={() => { setDialog('transfer'); setHeir(admins[0]?.id ?? ''); setTyped(''); act.setError(null) }}>Transfer ownership</button></div>
-        </section>
+        </CollapseCard>
       )}
-      <section className="lb-card lb-stack">
-        <h2 className="lb-heading">{owner ? 'Delete project' : 'Leave project'}</h2>
+      <CollapseCard id="leave" title={owner ? 'Delete project' : 'Leave project'}>
         {owner ? (
           <>
             <p>Deleting removes the project, its scenes, teams and everyone's access. It cannot be undone.</p>
@@ -159,7 +157,7 @@ export function ExportSettings() {
             <div><button className="lb-btn lb-btn--danger" onClick={() => { setDialog('leave'); act.setError(null) }}>Leave project</button></div>
           </>
         )}
-      </section>
+      </CollapseCard>
       {dialog === 'transfer' && (
         <Dialog title="Transfer ownership" onClose={() => setDialog(null)}>
           <div className="lb-field">
@@ -225,8 +223,7 @@ function MailSettings({ pid, project, owner }: { pid: string; project: Project; 
     if (ok) { setSaved(true); void qc.invalidateQueries({ queryKey: ['project', pid] }) }
   }
   return (
-    <section className="lb-card lb-stack" aria-label="Send notifications as">
-      <h2 className="lb-heading">Send notifications as</h2>
+    <CollapseCard id="mail" title="Send notifications as">
       <p>Emails about this project, such as requests to join and call sheets, come from an address at {MAIL_DOMAIN}. Replies go to the address you choose below, so they reach you.</p>
       {project.email_paused && <p className="lb-error" role="alert">Email for this project is paused. Contact LineBoard support.</p>}
       <p className="lb-caption">What people will see: <strong>{shown}</strong></p>
@@ -258,7 +255,7 @@ function MailSettings({ pid, project, owner }: { pid: string; project: Project; 
         </ul>
       )}
       <p className="lb-caption">Free plan limit: 40 emails a day for this project. Anything over waits until the next day.</p>
-    </section>
+    </CollapseCard>
   )
 }
 
@@ -268,8 +265,7 @@ function NavigationCard({ b, pid }: { b: Ctx['b']; pid: string }) {
   const pages = SECTIONS.filter((s) => s.path !== ALWAYS_SHOWN && !navState(b, s).locked)
   const fixed = SECTIONS.find((s) => s.path === ALWAYS_SHOWN)
   return (
-    <section className="lb-card lb-stack" aria-label="Navigation">
-      <h2 className="lb-heading">Navigation</h2>
+    <CollapseCard id="nav" title="Navigation">
       <p className="lb-caption">Tick the pages you want in the navigation bar on this device. You only see the pages you may open. A page you leave out is still there: open it from a link or the address.</p>
       <ul className="lb-unlist">
         {pages.map((s) => (
@@ -292,6 +288,6 @@ function NavigationCard({ b, pid }: { b: Ctx['b']; pid: string }) {
         )}
       </ul>
       <div><button type="button" className="lb-btn lb-btn--sm" disabled={hidden.size === 0} onClick={showAll}>Show all pages</button></div>
-    </section>
+    </CollapseCard>
   )
 }

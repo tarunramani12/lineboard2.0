@@ -19,6 +19,9 @@ import SchedulePage from './pages/Schedule'
 import { EquipmentPage } from './pages/Items'
 import PropsPage from './pages/Props'
 import MakeupHair from './pages/MakeupHair'
+import Continuity from './pages/Continuity'
+import CameraPage from './pages/Camera'
+import LightingPage from './pages/Lighting'
 import CallSheetsPage from './pages/CallSheets'
 import TeamAccess from './pages/TeamAccess'
 import { ExportSettings, SectionPage } from './pages/Sections'
@@ -63,6 +66,11 @@ export default function App() {
               <Route path="props" element={<PropsPage />} />
               <Route path="equipment" element={<EquipmentPage />} />
               <Route path="makeup-hair" element={<MakeupHair />} />
+              <Route path="continuity" element={<Continuity />} />
+              <Route path="camera" element={<CameraPage />} />
+              <Route path="camera/:sub" element={<CameraPage />} />
+              <Route path="lighting" element={<LightingPage />} />
+              <Route path="lighting/:sub" element={<LightingPage />} />
               <Route path="callsheets" element={<CallSheetsPage />} />
               <Route path="team" element={<TeamAccess />} />
               <Route path="export" element={<ExportSettings />} />

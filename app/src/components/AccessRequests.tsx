@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Badge, useAction } from './ui'
+import { Badge, CollapseCard, useAction } from './ui'
 import { friendlyError } from '../lib/errors'
 import { accessWords, useDepartmentRequests, useDepartments, useDraftViewers, type DepartmentAccess } from '../lib/departments'
 import { hodTeamIds, isOwnerOrAdmin, type Bundle } from '../lib/project'
@@ -26,11 +26,7 @@ export function DepartmentsCard({ b, pid }: { b: Bundle; pid: string }) {
   const list = [...(deps.data ?? [])].sort((x, y) => x.name.localeCompare(y.name))
   const waiting = list.filter((d) => d.request).length
   return (
-    <section className="lb-card lb-stack" aria-label="Departments">
-      <div className="lb-spread">
-        <h2 className="lb-heading" style={{ margin: 0 }}>Departments</h2>
-        {waiting > 0 && <Badge kind="stale">{waiting} waiting</Badge>}
-      </div>
+    <CollapseCard id="departments" title="Departments" aside={waiting > 0 ? <Badge kind="stale">{waiting} waiting</Badge> : undefined}>
       <p className="lb-caption">Every department on this project, who heads it, and what you hold in it. Ask for a department you are not in, or for more in one you read. The head of that department decides.</p>
       {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       <ul className="lb-unlist">
@@ -64,7 +60,7 @@ export function DepartmentsCard({ b, pid }: { b: Bundle; pid: string }) {
           )
         })}
       </ul>
-    </section>
+    </CollapseCard>
   )
 }
 

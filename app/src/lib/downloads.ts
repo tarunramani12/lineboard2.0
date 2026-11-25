@@ -7,9 +7,10 @@ import type { SectionKey } from './types'
  * crew who can open them may download. This only decides which
  * buttons the screen offers; the pages themselves are protected by the database.
  */
-export type DownloadKind = 'script' | 'shots' | 'breakdown' | 'callsheet' | 'cast' | 'props' | 'gear' | 'schedule' | 'locations' | 'bible' | 'makeup'
+export type DownloadKind = 'script' | 'shots' | 'breakdown' | 'callsheet' | 'cast' | 'props' | 'gear' | 'schedule' | 'locations' | 'bible' | 'makeup' | 'camera' | 'lighting'
 
 const SECTION: Record<DownloadKind, SectionKey> = {
+  camera: 'camera', lighting: 'lighting',
   script: 'script', shots: 'shots', breakdown: 'breakdown', callsheet: 'call_sheets', cast: 'cast_crew',
   props: 'props', gear: 'equipment', schedule: 'schedule', locations: 'locations', bible: 'bible', makeup: 'makeup_hair',
 }

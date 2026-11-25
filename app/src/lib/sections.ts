@@ -15,6 +15,9 @@ export const SECTIONS: SectionDef[] = [
   { path: 'props', icon: 's_props', label: 'Props', key: 'props' },
   { path: 'equipment', icon: 's_equipment', label: 'Gear', key: 'equipment' },
   { path: 'makeup-hair', icon: 's_makeup', label: 'Makeup and hair', key: 'makeup_hair' },
+  { path: 'camera', icon: 's_camera', label: 'Camera', key: 'camera' },
+  { path: 'lighting', icon: 's_lighting', label: 'Lighting and grip', key: 'lighting' },
+  { path: 'continuity', icon: 's_continuity', label: 'Continuity', key: 'continuity' },
   { path: 'schedule', icon: 's_schedule', label: 'Schedule', key: 'schedule' },
   { path: 'moodboard', icon: 's_moodboard', label: 'Mood board', key: 'moodboard' },
   { path: 'breakdown', icon: 's_breakdown', label: 'Breakdown', key: 'breakdown' },
@@ -28,7 +31,7 @@ export const SECTIONS: SectionDef[] = [
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
   script: 'Script', shots: 'Shot list and storyboard', cast_crew: 'Cast and crew',
-  props: 'Props', equipment: 'Gear', breakdown: 'Breakdown', schedule: 'Schedule', call_sheets: 'Call sheets', bible: 'Project bible', locations: 'Locations', files: 'Files', moodboard: 'Mood board', makeup_hair: 'Makeup and hair',
+  props: 'Props', equipment: 'Gear', breakdown: 'Breakdown', schedule: 'Schedule', call_sheets: 'Call sheets', bible: 'Project bible', locations: 'Locations', files: 'Files', moodboard: 'Mood board', makeup_hair: 'Makeup and hair', continuity: 'Continuity', camera: 'Camera', lighting: 'Lighting and grip',
 }
 export const SECTION_KEYS = Object.keys(SECTION_LABELS) as SectionKey[]
 

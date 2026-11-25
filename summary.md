@@ -626,3 +626,4 @@ Owner requests and decisions:
 - COMMITTED 2343fc9 (2026-11-25), not pushed.
 - Light mode (2026-11-25, NOT deployed, not committed): owner wants blacks, no grays. Greys replaced by black text, lines and outlines on a white backdrop with white cards and black card borders (a near-black backdrop was tried and rejected: black text and logo vanish on it). Only the sign-in page was looked at.
 - DEPLOYED 2026-11-25 (c332b980): black-on-white light mode, no card edge lines (inputs and secondary buttons keep a thin black outline). Not committed.
+- DEPLOYED 2026-11-25: solid black chrome in light mode (buttons, header bars, section list, pills). Not committed.

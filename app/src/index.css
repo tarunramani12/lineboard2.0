@@ -1134,7 +1134,7 @@ select.lb-input:disabled { cursor: default; opacity: .6; }
   --g-line: transparent; --g-field-line: rgba(0,0,0,.85); --g-blur: blur(24px) saturate(180%);
   --g-hi: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
   --g-sh: 0 10px 30px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06);
-  --g-chrome: color-mix(in srgb, var(--ink) 80%, transparent); --g-chrome-line: color-mix(in srgb, var(--on-ink) 16%, transparent);
+  --g-chrome: #000000; --g-chrome-line: color-mix(in srgb, var(--on-ink) 16%, transparent);
   --g-chrome-hi: inset 0 1px 0 color-mix(in srgb, var(--on-ink) 20%, transparent);
   --g-field: radial-gradient(520px 360px at 8% 0%, #ffffff 0, transparent 70%), radial-gradient(560px 380px at 100% 10%, #ffffff 0, transparent 70%),
     radial-gradient(520px 360px at 60% 110%, #ffffff 0, transparent 70%), radial-gradient(260px 200px at 22% 100%, rgba(255,92,92,.28) 0, transparent 70%);
@@ -1142,6 +1142,7 @@ select.lb-input:disabled { cursor: default; opacity: .6; }
 @media (prefers-color-scheme: dark) {
   :root {
     --g-bg: rgba(44,44,46,.55); --g-bg2: rgba(58,58,60,.72); --g-input: rgba(44,44,46,.65);
+    --g-chrome: color-mix(in srgb, var(--ink) 80%, transparent);
     --g-line: rgba(255,255,255,.14); --g-field-line: rgba(255,255,255,.14);
     --g-hi: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.04);
     --g-sh: 0 10px 30px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.4);

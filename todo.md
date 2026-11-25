@@ -16,7 +16,7 @@ Last updated: 2026-11-22
 - [ ] Browser test with a confirmed test account after 0064: a camera head adds a gear item and ticks Out and In, a roll with takes (scene picker, copy row), a camera test with clips, a lighting diagram drawn on the iPad with a finger and a pencil (place, move, turn, copy, delete, fixture key row added for a numbered light), Picture and PDF downloads, the Camera and Lighting tabs in a shot, a cast member sees neither, phone width of the typed-into tables
 - [ ] Optional: copy a gear list from an earlier block; pictures on camera test clips; the diagram drawing inside the PDF
 - [ ] Team and access: use the collapsible cards (`CollapseCard`) like Export and settings and Account settings (owner, 2026-11-22)
-- [ ] Not committed to git yet (say 'commit' when you want it)
+- [x] Committed 2343fc9 (2026-11-25, not pushed)
 - [x] Shot dialog tab order: Details, Frame, Continuity, then Cast, Makeup and hair, Where and when, Needs, Moodboard (tsc and tests pass; NOT looked at in a browser, NOT deployed)
 - [ ] Lighting and grip section: gear list (own table like the camera checklist: item, category, qty, size/rating, serial no., supplier, prep and return date, Out, In, scenes, notes) and Lighting diagram table (one row per diagram, several per scene; opens a drawing area plus setup facts, fixture key and practicals). Fields suggested 2026-11-22, owner has not approved them yet
 - [ ] Shots page, read-only context: from Lighting and grip show ONLY the lighting diagrams of the scene (not the gear list); from Camera show only the camera report

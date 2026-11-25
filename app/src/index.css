@@ -3,9 +3,9 @@
 /* LineBoard 2.0 design system: tokens (planning-document section 25) and components (section 26). */
 :root {
   color-scheme: light dark;
-  --canvas: #dcdcdc; --paper: #ffffff; --surface-sunken: #cfcfcf; --surface-soft: #e2e2e2;
-  --ink: #000000; --on-ink: #ffffff; --ink-muted: #3d3d3d; --ink-subtle: #555555;
-  --rule: #c4c4c4; --outline-quiet: #6e6e6e; --red: #d7140f; --stale: #7a4a00;
+  --canvas: #ffffff; --paper: #ffffff; --surface-sunken: #e9e9e9; --surface-soft: #f4f4f4;
+  --ink: #000000; --on-ink: #ffffff; --ink-muted: #000000; --ink-subtle: #1a1a1a;
+  --rule: #000000; --outline-quiet: #000000; --red: #d7140f; --stale: #7a4a00;
   --green-solid: #1a7f37; --red-solid: #b42318; --on-red-solid: #ffffff;   /* a solid red button under white text (the swipe delete), the same in light and dark */
   --diff-add: #16a34a; --diff-del: #dc2626; --highlight: #ffe27a; --on-highlight: #000000;   /* change view and search highlight (dark text on yellow in both modes) */
   --overlay: rgba(0,0,0,0.45);
@@ -1130,19 +1130,19 @@ select.lb-input:disabled { cursor: default; opacity: .6; }
    Built last so it wins over the rules above. Turn it off by deleting this block.
    ===================================================================================================================== */
 :root {
-  --g-bg: rgba(255,255,255,.58); --g-bg2: rgba(255,255,255,.78); --g-input: rgba(255,255,255,.7);
-  --g-line: rgba(255,255,255,.9); --g-blur: blur(24px) saturate(180%);
+  --g-bg: rgba(255,255,255,.94); --g-bg2: rgba(255,255,255,.97); --g-input: rgba(255,255,255,.96);
+  --g-line: transparent; --g-field-line: rgba(0,0,0,.85); --g-blur: blur(24px) saturate(180%);
   --g-hi: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
   --g-sh: 0 10px 30px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06);
   --g-chrome: color-mix(in srgb, var(--ink) 80%, transparent); --g-chrome-line: color-mix(in srgb, var(--on-ink) 16%, transparent);
   --g-chrome-hi: inset 0 1px 0 color-mix(in srgb, var(--on-ink) 20%, transparent);
-  --g-field: radial-gradient(520px 360px at 8% 0%, #bdbdbd 0, transparent 70%), radial-gradient(560px 380px at 100% 10%, #c8c8c8 0, transparent 70%),
-    radial-gradient(520px 360px at 60% 110%, #a9a9a9 0, transparent 70%), radial-gradient(260px 200px at 22% 100%, rgba(255,92,92,.28) 0, transparent 70%);
+  --g-field: radial-gradient(520px 360px at 8% 0%, #ffffff 0, transparent 70%), radial-gradient(560px 380px at 100% 10%, #ffffff 0, transparent 70%),
+    radial-gradient(520px 360px at 60% 110%, #ffffff 0, transparent 70%), radial-gradient(260px 200px at 22% 100%, rgba(255,92,92,.28) 0, transparent 70%);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --g-bg: rgba(44,44,46,.55); --g-bg2: rgba(58,58,60,.72); --g-input: rgba(44,44,46,.65);
-    --g-line: rgba(255,255,255,.14);
+    --g-line: rgba(255,255,255,.14); --g-field-line: rgba(255,255,255,.14);
     --g-hi: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.04);
     --g-sh: 0 10px 30px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.4);
     --g-field: radial-gradient(520px 360px at 8% 0%, #1d1d1f 0, transparent 70%), radial-gradient(560px 380px at 100% 10%, #232325 0, transparent 70%),
@@ -1171,7 +1171,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 
 /* buttons: glass capsules; the primary one is dark glass */
 .lb-btn {
-  border: 1px solid var(--g-line); border-radius: 999px; background: var(--g-bg2); color: var(--ink);
+  border: 1px solid var(--g-field-line); border-radius: 999px; background: var(--g-bg2); color: var(--ink);
   -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-hi), 0 4px 14px rgba(0,0,0,.08);
   font-family: var(--font-display); font-size: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
 }
@@ -1239,14 +1239,14 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 .lb-dialog { border-radius: 6px; background: var(--g-bg2); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); border: 1px solid var(--g-line); box-shadow: var(--g-hi), 0 24px 60px rgba(0,0,0,.32); }
 .lb-dialog h2 { font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: .02em; }
 .lb-scrim--sheet .lb-dialog { border-radius: 6px 6px 0 0; }
-.lb-choice { border: 1px solid var(--g-line); border-radius: 4px; background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.lb-choice { border: 1px solid var(--g-field-line); border-radius: 4px; background: color-mix(in srgb, var(--paper) 55%, transparent); }
 .lb-choice[aria-checked="true"] { background: var(--g-chrome); border-color: var(--g-chrome-line); color: var(--on-ink); }
 
 /* empty states, fields, inputs */
 .lb-empty { border-radius: 6px; }
 .lb-empty strong { font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: .03em; }
 .lb-label, .lb-field label, .lb-thead { font-family: var(--font-display); font-size: 13px; font-weight: 600; letter-spacing: .1em; }
-.lb-input { border: 1px solid var(--g-line); border-radius: 4px; background: var(--g-input); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: inset 0 1px 3px rgba(0,0,0,.10); font-size: 16px; }
+.lb-input { border: 1px solid var(--g-field-line); border-radius: 4px; background: var(--g-input); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: inset 0 1px 3px rgba(0,0,0,.10); font-size: 16px; }
 .lb-input:focus { border-color: var(--ink); }
 .lb-input--ro { background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1.5px dashed var(--outline-quiet); box-shadow: none; }
 .lb-tr { border-bottom-color: rgba(0,0,0,.07); }

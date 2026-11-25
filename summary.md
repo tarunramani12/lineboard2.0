@@ -623,3 +623,6 @@ Owner requests and decisions:
 - Lighting diagram pen: strokes are shapes with `t: 'pen'`, `pts`, `c`, `sw` inside `lighting_diagrams.shapes` (no migration; 400 KB cap applies). Eraser removes whole strokes. Not browser-tested yet.
 - DEPLOYED 2026-11-25 (f04453e4): full-page editors and diagram pen. Not committed.
 - DEPLOYED 2026-11-25 (742b6c4a): darker light-mode greys (canvas #dcdcdc, rule #c4c4c4, outline #6e6e6e, glow gradients); glass unchanged. Not committed.
+- COMMITTED 2343fc9 (2026-11-25), not pushed.
+- Light mode (2026-11-25, NOT deployed, not committed): owner wants blacks, no grays. Greys replaced by black text, lines and outlines on a white backdrop with white cards and black card borders (a near-black backdrop was tried and rejected: black text and logo vanish on it). Only the sign-in page was looked at.
+- DEPLOYED 2026-11-25 (c332b980): black-on-white light mode, no card edge lines (inputs and secondary buttons keep a thin black outline). Not committed.

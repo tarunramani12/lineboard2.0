@@ -2,7 +2,7 @@ import { TEXT_COLUMNS, type BScene } from './breakdown'
 import type { CrewContact, CrewRow } from './castcrew'
 import { STATUS_LABEL, formatMoney, type Item, type ItemCost, type ItemKind } from './items'
 import { dayEntries, formatDate, formatRange, headingParts, scenesOnAnyDay, type Placement, type Schedule, type ShootDay, type ShotPlacement } from './schedule'
-import { STATUS_TEXT, shotLabel, sizeName, type Shot } from './shots'
+import { STATUS_TEXT, shotLabel, sizeName, timeText, type Shot } from './shots'
 import { stamp, type Block, type Report, type Paper } from './reportPdf'
 import { AVAIL_LABEL, STATUSES, STATUS_LABEL as LOC_STATUS, type LocationsData } from './locations'
 import type { Scene, Team } from './types'
@@ -70,8 +70,8 @@ export function shotsReport(a: { project: string; size: Paper; scenes: Scene[]; 
     const list = a.shots.filter((x) => x.scene_id === s.id)
     return {
       heading: `${num(s, a.scenes)}  ${s.heading || 'No heading'}`,
-      cols: [{ label: 'Shot', w: 7 }, { label: 'Size', w: 12 }, { label: 'Description', w: 27 }, { label: 'Lens / move', w: 14 }, { label: 'Flags', w: 9 }, { label: 'Status', w: 9 }],
-      rows: list.map((x, n) => [shotLabel(s, a.scenes.indexOf(s), n + 1), sizeName(x.size), x.description || x.action, [x.lens, x.movement].filter(Boolean).join(', '), [x.silent && 'SILENT'].filter(Boolean).join(' '), STATUS_TEXT[x.status]]),
+      cols: [{ label: 'Shot', w: 7 }, { label: 'Size', w: 12 }, { label: 'Description', w: 25 }, { label: 'Lens / move', w: 14 }, { label: 'Time', w: 8 }, { label: 'Flags', w: 8 }, { label: 'Status', w: 9 }],
+      rows: list.map((x, n) => [shotLabel(s, a.scenes.indexOf(s), n + 1), sizeName(x.size), x.description || x.action, [x.lens, x.movement].filter(Boolean).join(', '), timeText(x.minutes), [x.silent && 'SILENT'].filter(Boolean).join(' '), STATUS_TEXT[x.status]]),
       empty: 'No shots yet.',
     }
   })

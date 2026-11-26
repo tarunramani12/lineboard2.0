@@ -8,16 +8,18 @@ export interface Shot {
   id: string; project_id: string; scene_id: string; team_id: string; position: number; status: ShotStatus
   description: string; size: string; shot_type: string; lens: string; movement: string; action: string
   silent: boolean; notes: string
+  /** Time to shoot in minutes, set-up and shooting together. Null = not estimated. */
+  minutes: number | null
   created_by: string | null; updated_by: string | null; created_at: string; updated_at: string
 }
 /** The columns a person edits. Status, ids and the audit columns are not part of the form. */
 export const SHOT_FIELDS = [
-  'description', 'size', 'shot_type', 'lens', 'movement', 'action', 'silent', 'notes',
+  'description', 'size', 'shot_type', 'lens', 'movement', 'minutes', 'action', 'silent', 'notes',
 ] as const
 export type ShotField = (typeof SHOT_FIELDS)[number]
 export type ShotDraft = Pick<Shot, ShotField>
 export const emptyShot = (): ShotDraft => ({
-  description: '', size: '', shot_type: '', lens: '', movement: '', action: '', silent: false, notes: '',
+  description: '', size: '', shot_type: '', lens: '', movement: '', minutes: null, action: '', silent: false, notes: '',
 })
 
 export const SIZES = ['Extreme close-up', 'Close-up', 'Medium close-up', 'Medium shot', 'Medium wide shot', 'Full shot', 'Wide shot', 'Extreme wide shot']
@@ -26,11 +28,32 @@ const SIZE_SHORT: Record<string, string> = { ecu: 'Extreme close-up', cu: 'Close
 export const sizeName = (v: string): string => SIZE_SHORT[v.trim().toLowerCase()] ?? v
 export const SHOT_TYPES = ['Master', 'Single', 'Two-shot', 'Over the shoulder', 'POV', 'Insert', 'Cutaway', 'Establishing']
 export const FIELD_LABEL: Record<ShotField, string> = {
-  description: 'Description', size: 'Shot size', shot_type: 'Shot type', lens: 'Lens', movement: 'Movement', action: 'Action',
+  description: 'Description', size: 'Shot size', shot_type: 'Shot type', lens: 'Lens', movement: 'Movement', minutes: 'Time to shoot', action: 'Action',
   silent: 'Silent shot', notes: 'Notes',
 }
 export const LENSES = ['14mm', '18mm', '24mm', '28mm', '35mm', '50mm', '85mm', '100mm', '135mm', '200mm']
 export const MOVEMENTS = ['Static', 'Pan', 'Tilt', 'Dolly', 'Track', 'Handheld', 'Crane', 'Steadicam', 'Zoom']
+/** "45 min", "1 h 30 min", or an empty string when no time is set. */
+export function timeText(m: number | null | undefined): string {
+  if (m == null) return ''
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60), r = m % 60
+  return r ? `${h} h ${r} min` : `${h} h`
+}
+/** The ready-made times in the dropdown, in minutes. */
+export const TIME_OPTIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360]
+/** Reads a typed time: "45", "45 min", "1 h", "1h 30", "1.5 hours", "1:30". Returns minutes, or null when it cannot be read. */
+export function parseMinutes(text: string): number | null {
+  const t = text.trim().toLowerCase()
+  if (!t) return null
+  let m = /^(\d{1,2}):(\d{2})$/.exec(t)
+  if (m) return Math.min(1440, Number(m[1]) * 60 + Number(m[2]))
+  m = /^(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hour|hours)\s*(?:(\d+)\s*(?:m|min|mins|minutes?)?)?$/.exec(t)
+  if (m) return Math.min(1440, Math.round(Number(m[1].replace(',', '.')) * 60 + Number(m[3] ?? 0)))
+  m = /^(\d+)\s*(?:m|min|mins|minutes?)?$/.exec(t)
+  if (m) return Math.min(1440, Number(m[1]))
+  return null
+}
 export const STATUS_TEXT: Record<ShotStatus, string> = { planned: 'Planned', done: 'Done', dropped: 'Dropped' }
 
 /** `fast` is for screens where the day's status changes are watched, such as the call sheet: refresh every few seconds. */

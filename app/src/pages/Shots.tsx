@@ -10,7 +10,7 @@ import { SECTIONS } from '../lib/sections'
 import { useReportDownload } from '../components/ReportButton'
 import { buildReportPdf, fileSafe } from '../lib/reportPdf'
 import { shotsReport } from '../lib/reports'
-import { STATUS_TEXT, canEditShotsFor, reorderChanges, shotLabel, sizeName, teamsIEdit, useShots, type Shot, type ShotStatus } from '../lib/shots'
+import { STATUS_TEXT, canEditShotsFor, reorderChanges, shotLabel, sizeName, teamsIEdit, timeText, useShots, type Shot, type ShotStatus } from '../lib/shots'
 import { framePaths, mb, removeFolder, totalBytes, useFrames, useSignedUrls, type Frame } from '../lib/storyboard'
 import { buildStoryboardPdf } from '../lib/storyboardPdf'
 import { armRowDrag } from '../lib/dragGate'
@@ -217,7 +217,7 @@ export default function Shots() {
       {scenes.length > 0 && (
         <div className="lb-sheet">
           {view === 'list' && <div className="lb-thead lb-shotrow lb-shothead">
-            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span /><span>Status</span><span />
+            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span>Time</span><span /><span>Status</span><span />
           </div>}
           {scenes.map((sc, si) => {
             if (!found(sc, si)) return null
@@ -286,6 +286,7 @@ export default function Shots() {
                       <span className="lb-shotmeta">
                         <span className="lb-shotcell">{[sizeName(s.size), s.movement].filter(Boolean).join(' · ') || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell">{s.lens || <span className="lb-muted">–</span>}</span>
+                        <span className="lb-shotcell lb-shottime">{s.minutes != null ? timeText(s.minutes) : <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell lb-shotteam" title={editable ? undefined : 'Read only'}>{!editable && <><Icon name="lock" /><span className="lb-sr">Read only</span></>}</span>
                       </span>
                       <span className="lb-shotcell"><StatusMark status={s.status} /></span>

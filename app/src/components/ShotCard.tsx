@@ -1,6 +1,6 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Badge, Icon, rowOpen } from './ui'
-import type { Shot } from '../lib/shots'
+import { timeText, type Shot } from '../lib/shots'
 
 /**
  * One shot in the Storyboard view: a large frame with the shot's number, description and status under it.
@@ -26,6 +26,7 @@ export function ShotCard({ shot, sceneId, label, editable, reorder, first, last,
           {shot.silent && <Badge kind="plain">Silent</Badge>}
         </button>
         <span className="lb-sbline lb-caption">
+          {shot.minutes != null && <span className="lb-shottime">{timeText(shot.minutes)}</span>}
           {!editable ? <span className="lb-shotteam" title="Read only"><Icon name="lock" /> Read only</span> : <span />}
           {reorder && (
             <span className="lb-shottools">

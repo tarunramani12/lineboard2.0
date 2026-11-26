@@ -24,6 +24,12 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 
 **Not doing.** App changes (including the note blocked people see), payments, an in-app request form with its own table. Full plan file: `/Users/tarun/.claude/plans/i-want-my-app-joyful-snail-of-28cb9489-856e-4546-935d-f6632add6fc9.md`.
 
+## Cast availability (removed from the app 2026-11-26, to build later)
+- [ ] LATER (owner will build it): cast availability. It was on the Schedule page: a 'Cast availability' card with 'Mark unavailable' (pick a cast member, dates, note), a badge on a scene strip when a cast member is unavailable that day, and a banner at the top listing scenes placed on such days. Removed from the screens now (built, tested live earlier). The database table `cast_unavailable` and its rules (migration 0019, tests in `supabase/tests/schedule.mjs`) are still in place and untouched, so nothing is lost. Deployed 2026-11-26. Location availability on the Locations page is a different thing and stays.
+
+## Time to shoot (2026-11-26)
+- [x] Built, 0066 applied, DEPLOYED and committed 2026-11-26. [ ] Later, if wanted: totals per scene and per shoot day with a long-day warning (owner said not now); a separate set-up time
+
 ## Lighting diagram glass bar (2026-11-26)
 - [x] Built (tsc, 194 tests, build pass). [ ] NOT deployed, NOT committed. [ ] Owner to try: select a light, wall, furniture and a line on the iPad; bar near the right edge; the Label row; whether 40px buttons are comfortable with the Pencil
 

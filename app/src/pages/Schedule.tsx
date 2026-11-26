@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Banner, Choice, Dialog as TitleDialog, EmptyState, Icon, SceneChip, useAction, Dialog } from '../components/ui'
-import { canEditCrewFor, castNamesForScene, displayName, useCastCrew, type CrewRow } from '../lib/castcrew'
+import { Badge, Choice, Dialog as TitleDialog, EmptyState, Icon, SceneChip, useAction, Dialog } from '../components/ui'
+import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { estimateLines } from '../lib/fountain'
 import { friendlyError } from '../lib/errors'
 import { levelFor, useScenes } from '../lib/project'
 import {
-  addDays, canEditSchedule, dayEntries, scenesOnAnyDay, eighthsLabel, eighthsOf, formatDate, formatRange, headingParts, matchCast, nextFreeDate, placeAt, useScheduleData,
+  addDays, canEditSchedule, dayEntries, scenesOnAnyDay, eighthsLabel, eighthsOf, formatDate, formatRange, headingParts, nextFreeDate, placeAt, useScheduleData,
   type Schedule, type ShootDay,
 } from '../lib/schedule'
 import { useSceneTexts } from '../lib/script'
@@ -108,49 +108,6 @@ function ScheduleDialog({ pid, sched, days, usedDayIds, onClose, onSaved, onDele
   )
 }
 
-function UnavailableDialog({ pid, cast, onClose, onSaved, canEditRow }: { pid: string; cast: CrewRow[]; onClose: () => void; onSaved: () => void; canEditRow: (r: CrewRow) => boolean }) {
-  const choices = cast.filter(canEditRow)
-  const [row, setRow] = useState(choices[0]?.id ?? '')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  async function save() {
-    if (!row) { setError('Choose a cast member.'); return }
-    if (!from) { setError('Choose the date.'); return }
-    const last = to || from
-    if (last < from) { setError('The last date cannot be before the first.'); return }
-    const dates: string[] = []
-    for (let d = new Date(from + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= last && dates.length < 60; d = new Date(d.getTime() + 86_400_000)) dates.push(d.toISOString().slice(0, 10))
-    setBusy(true); setError(null)
-    try {
-      const { error: e } = await supabase.from('cast_unavailable').upsert(dates.map((on_date) => ({ project_id: pid, row_id: row, on_date, note: note.trim() })), { onConflict: 'row_id,on_date' })
-      if (e) throw e
-      onSaved(); onClose()
-    } catch (e) { setError(errText(e)) } finally { setBusy(false) }
-  }
-  return (
-    <Dialog bare title="Mark cast unavailable" onClose={onClose}>
-      <h2 className="lb-heading" style={{ margin: 0 }}>Mark cast unavailable</h2>
-      {choices.length === 0 ? <p>There is no cast member you can mark. Add cast in Cast and crew first.</p> : (
-        <>
-          <div className="lb-field"><label htmlFor="un-row">Cast member</label>
-            <select id="un-row" className="lb-input" value={row} onChange={(e) => setRow(e.target.value)}>{choices.map((r) => <option key={r.id} value={r.id}>{castLabel(r)}</option>)}</select></div>
-          <div className="lb-shotgrid">
-            <div className="lb-field"><label htmlFor="un-from">From</label><input id="un-from" type="date" className="lb-input" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-            <div className="lb-field"><label htmlFor="un-to">To (optional)</label><input id="un-to" type="date" className="lb-input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></div>
-          </div>
-          <div className="lb-field"><label htmlFor="un-note">Reason (optional)</label><input id="un-note" className="lb-input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Other job" /></div>
-        </>
-      )}
-      {error && <p className="lb-error" role="alert">{error}</p>}
-      <div className="lb-actions"><button className="lb-btn" onClick={onClose}>Cancel</button>{choices.length > 0 && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : 'Mark unavailable'}</button>}</div>
-    </Dialog>
-  )
-}
-
-const castLabel = (r: CrewRow) => (displayName(r) && r.role ? `${r.role} (${displayName(r)})` : r.role || displayName(r) || 'Unnamed')
 
 /** Lock or unlock a schedule. Locked means finished and shared with everyone who can open the Schedule; nothing in it changes until it is unlocked. */
 function LockDialog({ sched, onClose, onDone }: { sched: Schedule; onClose: () => void; onDone: () => void }) {
@@ -194,7 +151,7 @@ export default function SchedulePage() {
   const sched = schedules.find((s) => s.id === chosen) ?? schedules[0]
   const locked = Boolean(sched?.locked)
   const editor = canEditAny && !locked
-  const [dialog, setDialog] = useState<'new' | 'edit' | 'unavailable' | 'lock' | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'edit' | 'lock' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [newDate, setNewDate] = useState('')
   const [drag, setDrag] = useState<{ id: string; day: string | null; before: string | null } | null>(null)
@@ -220,9 +177,6 @@ export default function SchedulePage() {
   /** Scenes that are on a day only because some of their shots are. */
   const partialByDay = useMemo(() => new Map(days.map((d) => [d.id, dayEntries(d.id, placements, shotPl, allShots).filter((e) => !e.whole)])), [days, placements, shotPl, allShots])
   const [openShots, setOpenShots] = useState<Set<string>>(new Set())
-  const cast = useMemo(() => (crewQ.data?.rows ?? []).filter((r) => r.kind === 'cast'), [crewQ.data])
-  const unavail = useMemo(() => data.data?.unavailable ?? [], [data.data])
-  const unavailKey = useMemo(() => new Set(unavail.map((u) => u.row_id + '|' + u.on_date)), [unavail])
   const locQ = useLocations(pid)
   const locList = useMemo(() => (locQ.data?.locs ?? []).filter((l) => l.status !== 'rejected'), [locQ.data])
   // The list comes from the Locations page; a day keeps any other text it already holds (Choice shows it too).
@@ -237,12 +191,6 @@ export default function SchedulePage() {
     const names = castNamesForScene(crewQ.data?.rows ?? [], crewQ.data?.scenes ?? new Map(), s.id)
     return { ...hp, pages, names }
   }
-  const conflictsFor = (s: Scene, date: string) => {
-    const names = sceneInfo(s).names
-    const rows = names.flatMap((n) => matchCast(n, cast))
-    return [...new Set(rows.filter((r) => unavailKey.has(r.id + '|' + date)).map((r) => r.role || displayName(r)))]
-  }
-  const allConflicts = days.flatMap((d) => [...(byDay.get(d.id) ?? []), ...(partialByDay.get(d.id) ?? []).map((e) => sceneById.get(e.scene_id)).filter((x): x is Scene => Boolean(x))].flatMap((s) => conflictsFor(s, d.day_date).map((c) => ({ day: d, scene: s, who: c }))))
 
   const pdf = useReportDownload(sched ? `${fileSafe(b.project.name)}-schedule-${fileSafe(sched.name)}` : 'schedule', (size) => sched ? (buildReportPdf(scheduleReport({ project: b.project.name, size, schedule: sched, days, placements, shotPlacements: shotPl, shots: allShots, scenes: scenesQ.data ?? [], castOf: (s) => sceneInfo(s).names, pagesOf: (s) => { const p = sceneInfo(s).pages; return p ? eighthsLabel(p) : '' } }))) : Promise.reject(new Error('No schedule yet.')))
   if (st.locked) {
@@ -359,7 +307,6 @@ export default function SchedulePage() {
     const here = entry ? entry.ids.length : 0
     const sceneDayId = placements.find((p) => p.scene_id === s.id)?.day_id ?? null
     const dayOptions = days.map((d, i) => <option key={d.id} value={d.id}>Day {i + 1} · {formatDate(d.day_date)}</option>)
-    const clash = day ? conflictsFor(s, day.day_date) : []
     const cls = 'lb-sstrip' + (info.ie ? ' lb-sstrip--' + (info.ie === 'INT/EXT' ? 'ie' : info.ie.toLowerCase()) : '') + (drag?.id === s.id ? ' is-dragging' : '')
       + (drag && drag.before === s.id ? ' drop-before' : '')
     return (
@@ -373,7 +320,6 @@ export default function SchedulePage() {
             {info.ie && <span className="lb-stag">{info.ie}</span>}{info.tod && <span className="lb-stag">{info.tod}</span>}
             {info.pages !== null && <span className="lb-stag">{eighthsLabel(info.pages)} pg</span>}
             {info.names.length > 0 && <span className="lb-sstrip-cast">{info.names.slice(0, 4).join(', ')}{info.names.length > 4 ? ` +${info.names.length - 4}` : ''}</span>}
-            {clash.length > 0 && <Badge kind="stale">{clash.join(', ')} unavailable</Badge>}
             {day && sceneShots.length > 0 && here < sceneShots.length && <span className="lb-stag">{here} of {sceneShots.length} shots</span>}
             {!day && sceneShots.length > 0 && sceneShots.some((x) => hasOwnDay(x.id)) && <span className="lb-stag">{sceneShots.filter((x) => !hasOwnDay(x.id)).length} of {sceneShots.length} shots not scheduled</span>}
           </span>
@@ -445,15 +391,11 @@ export default function SchedulePage() {
               <span className="lb-row">
                 <Badge kind="plain">{days.length} {days.length === 1 ? 'shoot day' : 'shoot days'}</Badge>
                 <Badge kind="plain">{[...present].filter((id) => sceneById.has(id)).length} of {active.length} scenes placed</Badge>
+                {editor && <button type="button" className="lb-btn lb-btn--sm" onClick={() => setDialog('edit')}><Icon name="pencil" /> Edit block</button>}
               </span>
             </div>
             {sched.notes && <p className="lb-caption">{sched.notes}</p>}
           </section>
-          {allConflicts.length > 0 && (
-            <Banner lead={`${allConflicts.length} ${allConflicts.length === 1 ? 'scene is' : 'scenes are'} on a day when cast is unavailable.`}>
-              {allConflicts.slice(0, 5).map((c) => `Scene ${lab(c.scene)} on ${formatDate(c.day.day_date)}: ${c.who}`).join('. ')}{allConflicts.length > 5 ? '. And more.' : '.'}
-            </Banner>
-          )}
           <div className="lb-sched">
             <aside className="lb-sched-side">
               <section className="lb-card lb-stack" style={{ padding: 16 }} data-zone="none" aria-label="Unscheduled scenes">
@@ -509,28 +451,12 @@ export default function SchedulePage() {
             </div>
           </div>
 
-          <section className="lb-card lb-stack" style={{ padding: 16 }}>
-            <div className="lb-spread"><h2 className="lb-heading" style={{ margin: 0 }}>Cast availability</h2>
-              {(canEditAny || cast.some((r) => canEditCrewFor(b, r.team_id))) && <button className="lb-btn" onClick={() => setDialog('unavailable')}><Icon name="plus" /> Mark unavailable</button>}</div>
-            {unavail.length === 0 ? <p className="lb-caption">No one is marked unavailable. When a scene is placed on a day a cast member cannot work, the strip and the top of this page say so.</p> : (
-              <ul className="lb-unlist">
-                {cast.filter((r) => unavail.some((u) => u.row_id === r.id)).map((r) => (
-                  <li key={r.id}><strong>{castLabel(r)}</strong>
-                    <span className="lb-row">{unavail.filter((u) => u.row_id === r.id).map((u) => (
-                      <span key={u.id} className="lb-chipx" title={u.note}>{formatDate(u.on_date)}{u.note ? ` · ${u.note}` : ''}
-                        {(canEditAny || canEditCrewFor(b, r.team_id)) && <button className="lb-btn lb-btn--sm lb-btn--quiet" aria-label={`Remove ${formatDate(u.on_date)} for ${castLabel(r)}`} onClick={async () => { const { error: e } = await supabase.from('cast_unavailable').delete().eq('id', u.id); if (e) setError(errText(e)); refresh() }}><Icon name="cross" /></button>}
-                      </span>))}</span></li>
-                ))}
-              </ul>
-            )}
-          </section>
         </>
       )}
 
       {dialog === 'lock' && sched && <LockDialog sched={sched} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'new' && <ScheduleDialog pid={pid} sched={null} days={[]} usedDayIds={new Set()} onClose={() => setDialog(null)} onSaved={(id) => { choose(id); refresh() }} onDeleted={refresh} />}
       {dialog === 'edit' && sched && <ScheduleDialog pid={pid} sched={sched} days={days} usedDayIds={new Set(placements.map((p) => p.day_id))} onClose={() => setDialog(null)} onSaved={refresh} onDeleted={() => { choose(''); refresh() }} />}
-      {dialog === 'unavailable' && <UnavailableDialog pid={pid} cast={cast} canEditRow={(r) => canEditAny || canEditCrewFor(b, r.team_id)} onClose={() => setDialog(null)} onSaved={refresh} />}
     </>
   )
 }

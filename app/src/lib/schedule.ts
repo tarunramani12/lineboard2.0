@@ -8,7 +8,6 @@ export interface Schedule { id: string; project_id: string; name: string; start_
 export interface ShootDay { id: string; project_id: string; schedule_id: string; day_date: string; location: string; location_id?: string | null; notes: string }
 export interface Placement { schedule_id: string; scene_id: string; project_id: string; day_id: string; sort_order: number }
 export interface ShotPlacement { schedule_id: string; shot_id: string; project_id: string; day_id: string; sort_order: number }
-export interface Unavailable { id: string; project_id: string; row_id: string; on_date: string; note: string }
 
 export function useScheduleData(pid: string | undefined) {
   return useQuery({
@@ -16,14 +15,13 @@ export function useScheduleData(pid: string | undefined) {
     enabled: Boolean(pid),
     refetchInterval: 20_000,
     queryFn: async () => {
-      const [s, d, p, u, sp] = await Promise.all([
+      const [s, d, p, sp] = await Promise.all([
         supabase.from('schedules').select('*').eq('project_id', pid!),
         supabase.from('shoot_days').select('*').eq('project_id', pid!),
         supabase.from('schedule_scenes').select('*').eq('project_id', pid!),
-        supabase.from('cast_unavailable').select('*').eq('project_id', pid!),
         supabase.from('schedule_shots').select('*').eq('project_id', pid!),
       ])
-      for (const r of [s, d, p, u]) if (r.error) throw r.error
+      for (const r of [s, d, p]) if (r.error) throw r.error
       // Until the shot-days table exists in the database, every shot simply follows its scene.
       const shotRows = sp.error && /schedule_shots|42P01/.test(`${sp.error.message} ${sp.error.code}`) ? [] : (() => { if (sp.error) throw sp.error; return sp.data as ShotPlacement[] })()
       return {
@@ -31,7 +29,6 @@ export function useScheduleData(pid: string | undefined) {
         days: (d.data as ShootDay[]).sort((a, b) => a.day_date.localeCompare(b.day_date)),
         placements: (p.data as Placement[]).sort((a, b) => a.sort_order - b.sort_order),
         shotPlacements: shotRows,
-        unavailable: (u.data as Unavailable[]).sort((a, b) => a.on_date.localeCompare(b.on_date)),
       }
     },
   })

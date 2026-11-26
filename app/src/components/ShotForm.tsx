@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { Ctx } from './ProjectLayout'
 import { Choice } from './ui'
 import { friendlyError } from '../lib/errors'
 import {
   FIELD_LABEL, LENSES, MOVEMENTS, SHOT_FIELDS, SHOT_TYPES, SIZES, STATUS_TEXT, canChangeStatus, canEditShotsFor, emptyShot, sizeName,
-  shotLabel, slotAfter, teamsIEdit, useShots, type Shot, type ShotDraft, type ShotField, type ShotStatus,
+  shotLabel, slotAfter, teamsIEdit, TIME_OPTIONS, parseMinutes, timeText, useShots, type Shot, type ShotDraft, type ShotField, type ShotStatus,
 } from '../lib/shots'
 import { removeFolder } from '../lib/storyboard'
 import { supabase } from '../lib/supabase'
@@ -32,6 +32,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
   const allShots = useShots(pid).data
   const opts = (f: 'size' | 'shot_type' | 'lens' | 'movement', defaults: string[]) =>
     [...defaults, ...[...new Set((allShots ?? []).map((x) => (f === 'size' ? sizeName(x[f]) : x[f])).filter((v) => v && !defaults.includes(v)))].sort()]
+  const timeOptions = useMemo(() => [...new Set([...TIME_OPTIONS, ...(allShots ?? []).map((x) => x.minutes).filter((v): v is number => v != null)])].sort((a, z) => a - z).map(timeText), [allShots])
   const [draft, setDraft] = useState<ShotDraft>(() => (shot ? Object.fromEntries(SHOT_FIELDS.map((f) => [f, shot[f]])) as ShotDraft : emptyShot()))
   const [teamId] = useState(shot?.team_id ?? mine[0]?.id ?? '')   // the team is set automatically: Direction for the owner and admins, else the person's own department
   const [status, setStatus] = useState<ShotStatus>(shot?.status ?? 'planned')
@@ -161,6 +162,8 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           {field('sh-type', 'Shot type', <Choice id="sh-type" noun="shot type" value={draft.shot_type} options={opts('shot_type', SHOT_TYPES)} disabled={ro(ownerEd)} onChange={(v) => set('shot_type', v)} />)}
           {field('sh-lens', 'Lens', <Choice id="sh-lens" noun="lens" value={draft.lens} options={opts('lens', LENSES)} disabled={ro(ownerEd)} onChange={(v) => set('lens', v)} />)}
           {field('sh-move', 'Movement', <Choice id="sh-move" noun="movement" value={draft.movement} options={opts('movement', MOVEMENTS)} disabled={ro(ownerEd)} onChange={(v) => set('movement', v)} />)}
+          {field('sh-time', 'Time to shoot', <Choice id="sh-time" noun="time, such as 45 min or 1 h 30" value={timeText(draft.minutes)} options={timeOptions} disabled={ro(ownerEd)} maxLength={20}
+            onChange={(v) => { const m = v ? parseMinutes(v) : null; if (v && m === null) setError('Type the time as minutes or hours, for example 45, 1 h 30 or 1.5 h.'); else { setError(null); set('minutes', m) } }} />, 'Set-up and shooting together.')}
         </div>
         {field('sh-action', 'Action', <textarea id="sh-action" className="lb-input lb-textarea" rows={3} value={draft.action} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('action', e.target.value)} />)}
         <label className="lb-radio"><input type="checkbox" checked={draft.silent} disabled={ro(ownerEd)} onChange={(e) => set('silent', e.target.checked)} /><span>Silent shot (no sound recorded)</span></label>

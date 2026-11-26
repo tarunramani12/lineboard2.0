@@ -44,6 +44,7 @@ export function DayShotDialog({ mode, pid, dayId, scenes, shots, position, edita
   const timeOptions = useMemo(() => [...new Set([...TIME_OPTIONS, ...shots.map((x) => x.minutes).filter((v): v is number => v != null)])].sort((a, z) => a - z).map(timeText), [shots])
   const title = existing ? 'Pickup or extra shot' : mode.kind === 'pickup' ? 'Add pickup' : 'Add extra shot for today'
   const numberText = existing ? mode.kind === 'edit' ? mode.number : '' : parent ? `${parentNumber(parent)}-${label.trim() || '…'}` : label.trim()
+  const parentText = parent ? parentNumber(parent) : existing && mode.kind === 'edit' && mode.number.endsWith('-' + existing.label) ? mode.number.slice(0, -(existing.label.length + 1)) : ''
   const needsScene = !existing && mode.kind === 'extra'
   const canSave = Boolean(label.trim()) && Boolean(sceneId) && (isPickup || pick === NEW || Boolean(existing))
 
@@ -79,11 +80,6 @@ export function DayShotDialog({ mode, pid, dayId, scenes, shots, position, edita
   return (
     <Dialog title={title} onClose={() => { if (!busy) onClose() }} wide>
       <div className="lb-stack">
-        <p className="lb-caption">
-          {existing ? (editable ? 'You can change this shot until the day is wrapped.' : 'This day is wrapped or you cannot change it, so the shot is read only.')
-            : mode.kind === 'pickup' ? 'Only for this day. It copies the shot; change what is different. It is not added to the Shots list and no shot number changes.'
-              : 'Only for this day. It can come from any scene of the script. It is not added to the Shots list and no shot number changes.'}
-        </p>
         {needsScene && (
           <>
             <div className="lb-field"><label htmlFor="ds-scene">Scene</label>
@@ -98,15 +94,17 @@ export function DayShotDialog({ mode, pid, dayId, scenes, shots, position, edita
                   {sceneShots.map((s, n) => <option key={s.id} value={s.id}>{scene ? shotLabel(scene, scenes.indexOf(scene), n + 1) : ''}{s.description ? `  ${s.description.slice(0, 40)}` : ''}</option>)}
                   <option value={NEW}>Add new</option>
                 </select>
-                <span className="lb-caption">{pick && pick !== NEW ? 'The shot is copied. Add the text for its number below.' : pick === NEW ? 'A new shot: type its number and describe it.' : ''}</span></div>
+                </div>
             )}
           </>
         )}
         {(existing || mode.kind === 'pickup' || pick) && (
           <>
-            <div className="lb-field"><label htmlFor="ds-label">{isPickup ? 'Text after the number (required)' : 'Shot number (required)'}</label>
-              <input id="ds-label" className="lb-input lb-fill" value={label} maxLength={40} disabled={ro} autoFocus={!existing} placeholder={isPickup ? 'for example hand insert' : 'for example 12X'} onChange={(e) => setLabel(e.target.value)} />
-              <span className="lb-caption">Shown as <b>{numberText || '…'}</b></span></div>
+            <div className="lb-field"><label htmlFor="ds-label">Shot number</label>
+              <span className="lb-row" style={{ gap: 8 }}>
+                {isPickup && <><span className="lb-input" aria-label="Number of the shot" style={{ width: 'auto', minWidth: 64, background: 'var(--surface-sunken)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>{parentText}</span><b aria-hidden="true">-</b></>}
+                <input id="ds-label" className="lb-input lb-fill" style={{ width: isPickup ? 170 : 140 }} value={label} maxLength={40} disabled={ro} autoFocus={!existing} placeholder="required" aria-required="true" onChange={(e) => setLabel(e.target.value)} />
+              </span></div>
             <div className="lb-field"><label htmlFor="ds-desc">Description</label>
               <textarea id="ds-desc" className="lb-input lb-textarea" rows={3} maxLength={2000} value={draft.description} disabled={ro} onChange={(e) => set('description', e.target.value)} /></div>
             <div className="lb-field"><label htmlFor="ds-size">Shot size</label><Choice id="ds-size" value={sizeName(draft.size)} onChange={(v) => set('size', v)} options={opts('size', SIZES)} disabled={ro} noun="shot size" /></div>

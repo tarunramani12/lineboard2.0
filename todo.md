@@ -30,12 +30,12 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 ## Progress report after each shoot day (built 2026-11-26; plan in docs/progress-report-plan.md)
 - [x] 0070 and 0071 applied (0071 pasted by the owner) and verified; app DEPLOYED and committed 2026-11-26.
 - [ ] Browser test with a real account after deploy: wrap a day (planned shots become skipped), see the Skipped shots section and the reminder on the next day, reopen, Schedule download, Files zip, Overview today's card, camera report Shot dropdown, OK take and comment on a call sheet shot
-- [ ] OK take and shot status could be a column in the Shots list and the shots PDF (not done)
+- [x] OK take column in the Shots list and the shots PDF; Overview note for unwrapped days; email function redeployed (2026-11-26)
 - [ ] PICKUPS (owner: talk about it later, do NOT add any pickup feature to the progress report now): shots that must be shot again or later; how they are rescheduled, flagged and reported
 - [x] OK take field built (0069 applied); [ ] deploy and commit; [ ] optional: OK take column in the shot list and the shots PDF
 
 ## Call sheets: one state (2026-11-26) - 0068 applied, app deployed
-- [x] 0068 applied by the owner and verified; app DEPLOYED and committed. [ ] Optionally redeploy the `send-email` function (its source was edited; the email text still says revision 1 and locked until then).
+- [x] 0068 applied by the owner and verified; app DEPLOYED and committed. [x] `send-email` function redeployed (version 4).
 - [ ] Browser test after deploy: new block shows a sheet per day, unlocked; lock one, publish; unlock a published sheet (it disappears for the crew); lock all, Publish all, Send (only enabled when all are published)
 - [ ] Remove the unused diff helpers and the `.lb-chg` CSS from the old revisions design
 

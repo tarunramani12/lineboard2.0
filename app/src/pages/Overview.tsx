@@ -4,8 +4,8 @@ import { Badge } from '../components/ui'
 import { hasBreakdownText, useBreakdown } from '../lib/breakdown'
 import { useCallSheets, canEditSheets } from '../lib/callsheets'
 import { isOwner, levelFor, useScenes } from '../lib/project'
-import { dayEntries, formatDate, toIso, useScheduleData } from '../lib/schedule'
-import { useShots } from '../lib/shots'
+import { dayEntries, formatDate, shotDayId, toIso, useScheduleData } from '../lib/schedule'
+import { canChangeStatus, useShots } from '../lib/shots'
 import { useProgressReports } from '../lib/progress'
 import { PageHeader } from '../components/PageHeader'
 
@@ -46,6 +46,11 @@ export default function Overview() {
   const notes: { key: string; text: string; to: string }[] = []
   if (joinPending > 0) notes.push({ key: 'join', text: `${joinPending} ${joinPending === 1 ? 'request to join' : 'requests to join'} waiting for you`, to: 'team' })
   if (accessPending > 0) notes.push({ key: 'access', text: `${accessPending} ${accessPending === 1 ? 'request' : 'requests'} for a department waiting for you`, to: 'team' })
+  // earlier shoot days that had shots and were never wrapped, for the people who wrap days
+  if (canChangeStatus(b) && wrappedDays) {
+    const open = (sched?.days ?? []).filter((d) => d.day_date < today && !wrappedDays.reports.some((r) => r.day_id === d.id) && shots.some((x) => shotDayId(x, sched?.placements ?? [], sched?.shotPlacements ?? []) === d.id)).sort((a, z) => a.day_date.localeCompare(z.day_date))
+    for (const d of open) notes.push({ key: 'wrap-' + d.id, text: `Day ${dayNo(d)} (${formatDate(d.day_date, true)}) was not wrapped`, to: `callsheets?day=${d.id}` })
+  }
   if (isOwner(b) && !b.project.script_locked && total > 0 && (people > 1 || tagged)) notes.push({ key: 'lock', text: 'Consider locking the script so scene numbers stay fixed', to: 'script' })
 
   return (

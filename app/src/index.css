@@ -359,7 +359,7 @@ select.lb-input { appearance: auto; }
 
 /* Shot list */
 .lb-sheet { background: var(--paper); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); padding: 4px 0 12px; overflow: hidden; }
-.lb-shotrow { display: grid; grid-template-columns: 88px 64px minmax(160px, 1fr) minmax(110px, 170px) 70px 78px 28px 112px 138px; gap: var(--space-3); align-items: center; padding: 0 16px; }
+.lb-shotrow { display: grid; grid-template-columns: 88px 64px minmax(160px, 1fr) minmax(110px, 170px) 70px 78px 70px 28px 112px 138px; gap: var(--space-3); align-items: center; padding: 0 16px; }
 .lb-shothead { min-height: 40px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-subtle); border-bottom: var(--border-hairline) solid var(--rule); }
 .lb-shotscene { margin-top: 18px; }
 .lb-shotscene-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: 6px 16px 8px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); margin: 0 16px 4px; padding-left: 0; padding-right: 0; }

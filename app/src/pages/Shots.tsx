@@ -217,7 +217,7 @@ export default function Shots() {
       {scenes.length > 0 && (
         <div className="lb-sheet">
           {view === 'list' && <div className="lb-thead lb-shotrow lb-shothead">
-            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span>Time</span><span /><span>Status</span><span />
+            <span aria-hidden="true" /><span>Shot</span><span>Description</span><span>Size · movement</span><span>Lens</span><span>Time</span><span>OK take</span><span /><span>Status</span><span />
           </div>}
           {scenes.map((sc, si) => {
             if (!found(sc, si)) return null
@@ -287,6 +287,7 @@ export default function Shots() {
                         <span className="lb-shotcell">{[sizeName(s.size), s.movement].filter(Boolean).join(' · ') || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell">{s.lens || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell lb-shottime">{s.minutes != null ? timeText(s.minutes) : <span className="lb-muted">–</span>}</span>
+                        <span className="lb-shotcell lb-shottime">{s.ok_take ? `OK ${s.ok_take}` : <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell lb-shotteam" title={editable ? undefined : 'Read only'}>{!editable && <><Icon name="eye" /><span className="lb-sr">Read only</span></>}</span>
                       </span>
                       <span className="lb-shotcell"><StatusMark status={s.status} /></span>

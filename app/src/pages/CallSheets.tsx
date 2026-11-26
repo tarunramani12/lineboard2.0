@@ -263,7 +263,7 @@ export default function CallSheetsPage() {
             </Banner>
           )}
 
-          {sheet.locked && <Banner lead="Locked.">This call sheet cannot be changed or published. Unlock the call sheets of the block, in the list of shoot days, to change it.</Banner>}
+          {sheet.locked && <Banner lead="Locked.">The details cannot be changed while this call sheet is locked. You can publish it now. To change it, unlock it, edit it, lock it again and publish the next revision.</Banner>}
           {editor && !sheet.locked && view === 'live' && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
               <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
@@ -328,47 +328,37 @@ export default function CallSheetsPage() {
             </section>
           )}
 
-          <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Scenes">
-            <h3 className="lb-heading" style={{ margin: 0 }}>Scenes</h3>
-            {s.scenes.length === 0 ? <p className="lb-caption">No scenes are on this shoot day.</p> : s.scenes.map((x) => (
-              <div key={x.id} className={'lb-csrow' + (diff.changed.has('scene:' + x.id) ? ' is-changed' : '')}>
-                <SceneChip n={x.number} />
-                <span className="lb-stack" style={{ gap: 2 }}><strong>{x.heading || 'No heading'} <Mark diff={diff} k={'scene:' + x.id} /></strong>
-                  <span className="lb-caption">{[x.loc ? `Location ${x.loc}` : '', x.ie, x.tod, x.pages && `${x.pages} pages`, x.partial, x.cast.length ? x.cast.join(', ') : ''].filter(Boolean).join('  ·  ')}</span></span>
-              </div>
-            ))}
+          <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Scenes and shots">
+            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Scenes and shots</h3>{dayShots.length > 0 && <span className="lb-caption">{counts.done} done, {counts.dropped} dropped, {counts.planned} planned</span>}</div>
+            {s.scenes.length === 0 ? <p className="lb-caption">No scenes are on this shoot day.</p> : s.scenes.map((x) => {
+              const sc = active.find((a) => a.id === x.id), si = sc ? active.indexOf(sc) : -1
+              const list = sc ? dayShots.filter((y) => y.scene_id === sc.id) : []
+              return (
+                <div key={x.id} className="lb-stack" style={{ gap: 6 }}>
+                  <div className={'lb-csrow' + (diff.changed.has('scene:' + x.id) ? ' is-changed' : '')}>
+                    <SceneChip n={x.number} />
+                    <span className="lb-stack" style={{ gap: 2 }}><strong>{x.heading || 'No heading'} <Mark diff={diff} k={'scene:' + x.id} /></strong>
+                      <span className="lb-caption">{[x.loc ? `Location ${x.loc}` : '', x.ie, x.tod, x.pages && `${x.pages} pages`, x.partial, x.cast.length ? x.cast.join(', ') : ''].filter(Boolean).join('  ·  ')}</span></span>
+                  </div>
+                  {sc && list.map((y) => (
+                    <div key={y.id} className={'lb-csshot lb-csshot--nested' + (y.status === 'dropped' ? ' is-dropped' : '')}>
+                      <Link to="../shots" className="lb-stag">{shotLabel(sc, si, (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === y.id) + 1)}</Link>
+                      <Link to="../shots" className="lb-csshot-text">{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</Link>
+                      <span className="lb-row lb-csshot-end">
+                        {y.silent && <Badge kind="plain">SILENT</Badge>}
+                        {statusEd ? (
+                          <span className="lb-seg" role="group" aria-label={`Status of shot ${y.description || ''}`.trim()}>
+                            {(['planned', 'done', 'dropped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={y.status === st} onClick={() => void setShotStatus(y.id, st)}>{STATUS_TEXT[st]}</button>)}
+                          </span>
+                        ) : <Badge kind={y.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[y.status]}</Badge>}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
             {diff.removed.scenes.length > 0 && <p className="lb-caption">Removed since the previous revision: {diff.removed.scenes.join('; ')}.</p>}
           </section>
-
-          {dayShots.length > 0 && (
-            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Shots of the day">
-              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Shots of the day</h3><span className="lb-caption">{counts.done} done, {counts.dropped} dropped, {counts.planned} planned</span></div>
-              {sceneIdsOfDay(day.id).map((sid) => {
-                const sc = active.find((x) => x.id === sid); const list = dayShots.filter((x) => x.scene_id === sid)
-                if (!sc || !list.length) return null
-                const si = active.indexOf(sc)
-                return (
-                  <div key={sid} className="lb-stack" style={{ gap: 4 }}>
-                    <span className="lb-row"><SceneChip n={sc.display_number} position={si + 1} /><strong>{sc.heading}</strong></span>
-                    {list.map((x) => (
-                      <div key={x.id} className={'lb-csshot' + (x.status === 'dropped' ? ' is-dropped' : '')}>
-                        <Link to="../shots" className="lb-stag">{shotLabel(sc, si, (shotsQ.data ?? []).filter((y) => y.scene_id === sc.id).findIndex((y) => y.id === x.id) + 1)}</Link>
-                        <Link to="../shots" className="lb-csshot-text">{[sizeName(x.size), x.description].filter(Boolean).join(', ') || 'No description'}</Link>
-                        <span className="lb-row lb-csshot-end">
-                          {x.silent && <Badge kind="plain">SILENT</Badge>}
-                          {statusEd ? (
-                            <span className="lb-seg" role="group" aria-label={`Status of shot ${x.description || ''}`.trim()}>
-                              {(['planned', 'done', 'dropped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={x.status === st} onClick={() => void setShotStatus(x.id, st)}>{STATUS_TEXT[st]}</button>)}
-                            </span>
-                          ) : <Badge kind={x.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[x.status]}</Badge>}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )
-              })}
-            </section>
-          )}
 
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Cast">
             <h3 className="lb-heading" style={{ margin: 0 }}>Cast</h3>
@@ -404,13 +394,14 @@ export default function CallSheetsPage() {
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Notes"><h3 className="lb-heading" style={{ margin: 0 }}>Notes <Mark diff={diff} k="notes" /></h3><p style={{ whiteSpace: 'pre-wrap' }}>{s.notes}</p></section>
           )}
 
-          {editor && !sheet.locked && view === 'live' && (
+          {editor && view === 'live' && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Publish">
               <h3 className="lb-heading" style={{ margin: 0 }}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish this call sheet'}</h3>
               <p className="lb-caption">Everyone with access to Call sheets will read this version. {latest ? 'Lines that changed from the last revision are marked.' : 'Nothing is sent by email yet. People open it here or download the PDF.'}</p>
               <div className="lb-field"><label htmlFor="cs-note">What changed (optional)</label><input id="cs-note" className="lb-input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Call moved to 06:30" /></div>
-              <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy || (Boolean(latest) && unpublished === 0)} onClick={() => void publish()}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish'}</button>
-                {latest && unpublished === 0 && <span className="lb-caption">Nothing has changed since revision {latest.rev_no}.</span>}</div>
+              <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy || !sheet.locked || (Boolean(latest) && unpublished === 0)} onClick={() => void publish()}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish'}</button>
+                {!sheet.locked && <span className="lb-caption">Lock this call sheet to publish it.</span>}
+                {sheet.locked && latest && unpublished === 0 && <span className="lb-caption">Nothing has changed since revision {latest.rev_no}.</span>}</div>
               {!b.project.script_locked && <p className="lb-caption"><Icon name="warn" /> The script is not locked, so scene numbers can still change.</p>}
             </section>
           )}

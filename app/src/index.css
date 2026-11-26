@@ -1511,7 +1511,14 @@ select.lb-input:disabled { opacity: .6; cursor: default; background: var(--sel-c
 select.lb-cell { background-image: var(--sel-chev); background-position: right 6px center; background-size: 12px 12px; background-repeat: no-repeat; padding-right: 22px; }
 select.lb-cell:disabled { background-image: none; padding-right: 8px; }
 
-/* The lock button (LockButton): the same colours as the call sheet lock chip. Locked is green, unlocked is red, white padlock. */
-.lb-btn.lb-lockicon, .lb-header .lb-btn.lb-lockicon { background: var(--red-solid); color: #fff; border: 0; box-shadow: none; }
-.lb-btn.lb-lockicon[aria-pressed="true"], .lb-header .lb-btn.lb-lockicon[aria-pressed="true"] { background: var(--green-solid); color: #fff; }
-@media (hover: hover) { .lb-btn.lb-lockicon:not(:disabled):hover { filter: brightness(1.1); } }
+/* The lock button (LockButton): tinted glass. Locked is green, unlocked is red, white padlock (the call sheet lock chip uses the same colours). */
+.lb-btn.lb-lockicon, .lb-header .lb-btn.lb-lockicon { --lk: var(--red-solid); color: #fff; border: 1px solid rgba(255,255,255,.5); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px rgba(0,0,0,.14), 0 6px 14px color-mix(in srgb, var(--lk) 40%, transparent);
+  background: linear-gradient(155deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 52%), color-mix(in srgb, var(--lk) 80%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(190%); backdrop-filter: blur(14px) saturate(190%); }
+.lb-btn.lb-lockicon[aria-pressed="true"], .lb-header .lb-btn.lb-lockicon[aria-pressed="true"] { --lk: var(--green-solid); }
+.lb-btn.lb-lockicon .lb-icon { stroke-width: 2.6; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+@media (hover: hover) { .lb-btn.lb-lockicon:not(:disabled):hover { filter: brightness(1.1) saturate(1.1); } }
+
+/* Shots listed under their scene on the call sheet */
+.lb-csshot--nested { margin-left: 36px; }
+@media (max-width: 639px) { .lb-csshot--nested { margin-left: 0; } .lb-csshot--nested .lb-csshot-end { flex-wrap: wrap; } .lb-csshot--nested .lb-seg { max-width: 100%; overflow-x: auto; } }

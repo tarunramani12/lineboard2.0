@@ -25,7 +25,7 @@ await db.query(`insert into members (project_id, account_id, role) values ($1,$2
 const sid = (await as(O, `insert into schedules (project_id, name, start_date, end_date) values ($1,'Block 01','2026-03-02','2026-03-06') returning id`, [pid]))[0].id;
 const day = async (d) => (await as(O, `insert into shoot_days (project_id, schedule_id, day_date) values ($1,$2,$3) returning id`, [pid, sid, d]))[0].id;
 const [d1, d2, d3] = [await day('2026-03-02'), await day('2026-03-03'), await day('2026-03-04')];
-const sheet = async (d, publish = true) => { const id = (await as(O, `insert into call_sheets (project_id, day_id) values ($1,$2) returning id`, [pid, d]))[0].id; await as(O, `insert into call_sheet_drafts (sheet_id, project_id) values ($1,$2)`, [id, pid]); if (publish) await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [id]); return id };
+const sheet = async (d, publish = true) => { const id = (await as(O, `insert into call_sheets (project_id, day_id) values ($1,$2) returning id`, [pid, d]))[0].id; await as(O, `insert into call_sheet_drafts (sheet_id, project_id) values ($1,$2)`, [id, pid]); if (publish) { await db.query(`update call_sheets set locked=true where id=$1`, [id]); await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [id]); await db.query(`update call_sheets set locked=false where id=$1`, [id]) } return id };
 const [c1, c2, c3] = [await sheet(d1), await sheet(d2), await sheet(d3, false)];
 // a crew person with an email but no account, and one with the same email as a member
 const tSound = (await db.query(`select id from teams where project_id=$1 and name='Sound'`, [pid])).rows[0].id;
@@ -41,10 +41,13 @@ ok('a plain member cannot lock', await fails(MEM, `select set_block_sheets_locke
 ok('an outsider cannot lock', await fails(X, `select set_block_sheets_locked($1,true)`, [sid], 'not_allowed'));
 ok('an admin locks every sheet of the block', (await as(ADM, `select set_block_sheets_locked($1,true) n`, [sid]))[0].n === 3);
 ok('all three are locked with who and when', (await db.query(`select count(*)::int n from call_sheets where locked and locked_by=$1 and locked_at is not null`, [ADM])).rows[0].n === 3);
-ok('a locked sheet cannot be published again', await fails(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'sheet_locked'));
+ok('a locked sheet CAN be published (revision 2)', (await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb) n`, [c1]))[0].n === 2);
 ok('a locked sheet draft cannot be edited', await fails(O, `update call_sheet_drafts set notes='x' where sheet_id=$1`, [c1], 'sheet_locked'));
 ok('clients cannot flip the lock directly', await fails(O, `update call_sheets set locked=false where id=$1`, [c1]));
-ok('unlock lets publishing resume', (await as(O, `select set_block_sheets_locked($1,false) n`, [sid]))[0].n === 3 && (await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb) n`, [c1]))[0].n === 2);
+ok('unlock lets the draft change again', (await as(O, `select set_block_sheets_locked($1,false) n`, [sid]))[0].n === 3 && (await as(O, `update call_sheet_drafts set notes='y' where sheet_id=$1 returning 1`, [c1])).length === 1);
+ok('an unlocked sheet cannot be published', await fails(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'sheet_not_locked'));
+ok('a plain member cannot publish even when locked', (await as(O, `select set_call_sheet_locked($1,true)`, [c1])).length === 1 && await fails(MEM, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'not_allowed'));
+await as(O, `select set_call_sheet_locked($1,false)`, [c1]);
 
 // ---- one sheet at a time
 ok('a plain member cannot lock one sheet', await fails(MEM, `select set_call_sheet_locked($1,true)`, [c1], 'not_allowed'));

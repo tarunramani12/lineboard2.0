@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
@@ -6,6 +6,8 @@ import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
 import { Badge, Banner, Dialog, EmptyState, Icon, SceneChip, SwipeRow } from '../components/ui'
 import { ShotWindow } from '../components/ShotWindow'
+import { DayShotDialog, type DayShotMode } from '../components/DayShotDialog'
+import { dayShotLabels, useDayShots, type DayShot } from '../lib/dayShots'
 import { buildProgressInput, fetchProgress, refreshProgressFile, useProgressReports } from '../lib/progress'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
@@ -30,13 +32,13 @@ const KEY = 'lineboard.callsheets.schedule.'
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 /** The OK take of a shot, filled in on the call sheet by the people who change status. Saves when you leave the box. */
-function OkTake({ shot, onSaved, onError }: { shot: { id: string; description: string; ok_take: string }; onSaved: () => void; onError: (m: string) => void }) {
+function OkTake({ shot, onSaved, onError, table = 'shots' }: { shot: { id: string; description: string; ok_take: string }; onSaved: () => void; onError: (m: string) => void; table?: 'shots' | 'day_shots' }) {
   const [v, setV] = useState(shot.ok_take)
   useEffect(() => { setV(shot.ok_take) }, [shot.ok_take])
   async function save() {
     const next = v.trim()
     if (next === shot.ok_take) return
-    const { error } = await supabase.from('shots').update({ ok_take: next }).eq('id', shot.id)
+    const { error } = await supabase.from(table).update({ ok_take: next }).eq('id', shot.id)
     if (error) onError(errText(error)); else onSaved()
   }
   return (
@@ -67,16 +69,18 @@ export default function CallSheetsPage() {
   const crewQ = useCastCrew(pid, false)
   const looksQ = useMakeupHair(pid, levelFor(b, 'makeup_hair') !== 'none')   // empty for teams that cannot read Makeup and hair
   const shotsQ = useShots(pid, true)
+  const dayShotsQ = useDayShots(pid)
+  const [dsDialog, setDsDialog] = useState<DayShotMode | null>(null)
   const statusEd = canChangeStatus(b)
   const progQ = useProgressReports(pid, true)
   const [wrapOpen, setWrapOpen] = useState<null | 'wrap' | 'reopen'>(null)
   const [wrapTime, setWrapTime] = useState('')
   const [wrapNotes, setWrapNotes] = useState('')
-  async function setShotStatus(id: string, status: ShotStatus) {
+  async function setShotStatus(id: string, status: ShotStatus, table: 'shots' | 'day_shots' = 'shots') {
     setError(null)
-    const { error: e } = await supabase.from('shots').update({ status }).eq('id', id)
+    const { error: e } = await supabase.from(table).update({ status }).eq('id', id)
     if (e) setError(errText(e))
-    void qc.invalidateQueries({ queryKey: ['shots', pid] })
+    void qc.invalidateQueries({ queryKey: [table === 'shots' ? 'shots' : 'day-shots', pid] })
   }
   const active = useMemo(() => (scenesQ.data ?? []).filter((s) => s.status === 'active'), [scenesQ.data])
   const texts = useSceneTexts(pid, useMemo(() => active.map((s) => s.id), [active]))
@@ -260,8 +264,10 @@ export default function CallSheetsPage() {
   const published = Boolean(sheet && sheet.rev_no > 0 && latest)
   const showing: SheetSnapshot | null = published ? latest!.snapshot : editor ? live : null
   const dayShots = (shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === day.id)
+  const todayDS = (dayShotsQ.data ?? []).filter((d) => d.day_id === day.id)
   const counts = { planned: 0, done: 0, dropped: 0, skipped: 0 }
   for (const x of dayShots) counts[x.status]++
+  for (const x of todayDS) counts[x.status]++
   const dayNo = days.indexOf(day) + 1
   const wrapped = progQ.data?.reports.find((r) => r.day_id === day.id)
   const placements = sched.data?.placements ?? [], shotPl = sched.data?.shotPlacements ?? []
@@ -269,12 +275,41 @@ export default function CallSheetsPage() {
     const sc = active.find((a) => a.id === x.scene_id); if (!sc) return ''
     return shotLabel(sc, active.indexOf(sc), (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === x.id) + 1)
   }
+  const dsLabels = dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesQ.data ?? [])
+  /** Pickups and extra shots whose own shot is not in today's list (extra shots, and pickups added on another day for a shot not listed here). */
+  const dsLoose = todayDS.filter((d) => !d.parent_shot_id || !dayShots.some((x) => x.id === d.parent_shot_id))
+  const nextDsPosition = Math.max(0, ...todayDS.map((d) => d.position)) + 10
+  const canAddDs = statusEd && !wrapped
+  /** Pickups and extra shots skipped on an earlier day of this block. */
+  const skippedDsBefore = (dayShotsQ.data ?? []).filter((d) => d.status === 'skipped').map((d) => ({ d, day: days.find((x) => x.id === d.day_id) }))
+    .filter((r): r is { d: DayShot; day: NonNullable<typeof r.day> } => Boolean(r.day) && r.day!.day_date < day.day_date)
   /** Shots of this block skipped on an earlier day (not shot, still to be done). */
   const skippedBefore = (shotsQ.data ?? []).filter((x) => x.status === 'skipped').map((x) => ({ x, d: days.find((d) => d.id === shotDayId(x, placements, shotPl)) }))
     .filter((r): r is { x: typeof r.x; d: NonNullable<typeof r.d> } => Boolean(r.d) && r.d!.day_date < day.day_date)
     .sort((a, z) => a.d.day_date.localeCompare(z.d.day_date))
   /** Earlier days of this block that had shots and were never wrapped. */
-  const unwrappedBefore = days.filter((d) => d.day_date < day.day_date && !progQ.data?.reports.some((r) => r.day_id === d.id) && (shotsQ.data ?? []).some((x) => shotDayId(x, placements, shotPl) === d.id))
+  const unwrappedBefore = days.filter((d) => d.day_date < day.day_date && !progQ.data?.reports.some((r) => r.day_id === d.id) && ((shotsQ.data ?? []).some((x) => shotDayId(x, placements, shotPl) === d.id) || (dayShotsQ.data ?? []).some((x) => x.day_id === d.id)))
+  const addPickupButton = (x: { id: string }) => {
+    const shot = (shotsQ.data ?? []).find((z) => z.id === x.id)
+    return canAddDs && shot ? <button type="button" className="lb-btn lb-btn--sm" onClick={() => setDsDialog({ kind: 'pickup', parent: shot })}>Add pickup</button> : null
+  }
+  /** One pickup or extra shot: the same line as a shot, editable until the day is wrapped. */
+  const dsRow = (d: DayShot, nested = true) => (
+    <div key={d.id} className={'lb-csshot' + (nested ? ' lb-csshot--nested' : '') + (d.status === 'dropped' ? ' is-dropped' : '')}>
+      <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setDsDialog({ kind: 'edit', shot: d, number: dsLabels.get(d.id) ?? d.label })}>{dsLabels.get(d.id) ?? d.label}</button>
+      <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setDsDialog({ kind: 'edit', shot: d, number: dsLabels.get(d.id) ?? d.label })}>{[sizeName(d.size), d.description].filter(Boolean).join(', ') || 'No description'}</button>
+      <span className="lb-row lb-csshot-end">
+        {d.silent && <Badge kind="plain">SILENT</Badge>}
+        <Badge kind="plain">{d.kind === 'pickup' ? 'Pickup' : 'Extra'}</Badge>
+        {statusEd && !wrapped ? <OkTake shot={d} table="day_shots" onSaved={() => void qc.invalidateQueries({ queryKey: ['day-shots', pid] })} onError={setError} /> : d.ok_take ? <Badge kind="plain">OK take {d.ok_take}</Badge> : null}
+        {statusEd && !wrapped ? (
+          <span className="lb-seg lb-fill" role="group" aria-label={`Status of ${dsLabels.get(d.id) ?? d.label}`}>
+            {(['planned', 'done', 'dropped', 'skipped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={d.status === st} onClick={() => void setShotStatus(d.id, st, 'day_shots')}>{STATUS_TEXT[st]}</button>)}
+          </span>
+        ) : <Badge kind={d.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[d.status]}</Badge>}
+      </span>
+    </div>
+  )
   async function rebuildFile() {
     try {
       const data = await fetchProgress(pid)
@@ -288,6 +323,7 @@ export default function CallSheetsPage() {
     try {
       if (mode === 'wrap') {
         const labels: Record<string, string> = {}, sl: Record<string, string> = {}
+        for (const x of todayDS) { labels[x.id] = dsLabels.get(x.id) ?? x.label; const sc = active.find((a) => a.id === x.scene_id); if (sc) sl[sc.id] = lab(sc) }
         for (const x of dayShots) { labels[x.id] = labelOfShot(x); const sc = active.find((a) => a.id === x.scene_id); if (sc) sl[sc.id] = lab(sc) }
         const { error: e } = await supabase.rpc('wrap_day', { day: day!.id, wrap_time_in: wrapTime, notes_in: wrapNotes.trim(), labels, scene_labels: sl })
         if (e) throw e
@@ -296,7 +332,7 @@ export default function CallSheetsPage() {
         if (e) throw e
       }
       setWrapOpen(null)
-      void qc.invalidateQueries({ queryKey: ['shots', pid] }); await qc.invalidateQueries({ queryKey: ['progress', pid] })
+      void qc.invalidateQueries({ queryKey: ['shots', pid] }); void qc.invalidateQueries({ queryKey: ['day-shots', pid] }); await qc.invalidateQueries({ queryKey: ['progress', pid] })
       await rebuildFile()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
@@ -489,11 +525,13 @@ export default function CallSheetsPage() {
                       <span className="lb-caption">{[x.loc ? `Location ${x.loc}` : '', x.ie, x.tod, x.pages && `${x.pages} pages`, x.partial, x.cast.length ? x.cast.join(', ') : ''].filter(Boolean).join('  ·  ')}</span></span>
                   </div>
                   {sc && list.map((y) => (
-                    <div key={y.id} className={'lb-csshot lb-csshot--nested' + (y.status === 'dropped' ? ' is-dropped' : '')}>
+                    <Fragment key={y.id}>
+                    <div className={'lb-csshot lb-csshot--nested' + (y.status === 'dropped' ? ' is-dropped' : '')}>
                       <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setShotOpen(y.id)}>{shotLabel(sc, si, (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === y.id) + 1)}</button>
                       <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(y.id)}>{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</button>
                       <span className="lb-row lb-csshot-end">
                         {y.silent && <Badge kind="plain">SILENT</Badge>}
+                        {addPickupButton(y)}
                         {statusEd && !wrapped ? <OkTake shot={y} onSaved={() => void qc.invalidateQueries({ queryKey: ['shots', pid] })} onError={setError} /> : y.ok_take ? <Badge kind="plain">OK take {y.ok_take}</Badge> : null}
                         {statusEd && !wrapped ? (
                           <span className="lb-seg lb-fill" role="group" aria-label={`Status of shot ${y.description || ''}`.trim()}>
@@ -502,22 +540,39 @@ export default function CallSheetsPage() {
                         ) : <Badge kind={y.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[y.status]}</Badge>}
                       </span>
                     </div>
+                    {todayDS.filter((d) => d.parent_shot_id === y.id).map((d) => dsRow(d))}
+                    </Fragment>
                   ))}
                 </div>
               )
             })}
           </section>
 
+          {(canAddDs || dsLoose.length > 0) && (
+            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Extra shots">
+              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Extra shots for today</h3>{dsLoose.length > 0 && <span className="lb-caption">{dsLoose.length}</span>}</div>
+              {dsLoose.length === 0 ? <p className="lb-caption">Shots from any scene of the script that you add for this day only. A pickup is added with the Add pickup button on a shot above.</p> : dsLoose.map((d) => dsRow(d, false))}
+              {canAddDs && <div><button type="button" className="lb-btn" onClick={() => setDsDialog({ kind: 'extra' })}>Add extra shots for today</button></div>}
+            </section>
+          )}
+
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Skipped shots">
-            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Skipped shots</h3><span className="lb-caption">{skippedBefore.length}</span></div>
-            {skippedBefore.length === 0 ? <p className="lb-caption">No shot of this block was skipped on an earlier day.</p> : (
+            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Skipped shots</h3><span className="lb-caption">{skippedBefore.length + skippedDsBefore.length}</span></div>
+            {skippedBefore.length + skippedDsBefore.length === 0 ? <p className="lb-caption">No shot of this block was skipped on an earlier day.</p> : (
               <>
                 <p className="lb-caption">Shots planned for an earlier day of this block that were not shot.</p>
                 {skippedBefore.map(({ x, d }) => (
                   <div key={x.id} className="lb-csshot lb-csshot--nested">
                     <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setShotOpen(x.id)}>{labelOfShot(x)}</button>
                     <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(x.id)}>{[sizeName(x.size), x.description].filter(Boolean).join(', ') || 'No description'}</button>
-                    <span className="lb-row lb-csshot-end"><Badge kind="plain">Skipped</Badge><span className="lb-caption">Day {days.indexOf(d) + 1} · {formatDate(d.day_date, true)}</span></span>
+                    <span className="lb-row lb-csshot-end">{addPickupButton(x)}<Badge kind="plain">Skipped</Badge><span className="lb-caption">Day {days.indexOf(d) + 1} · {formatDate(d.day_date, true)}</span></span>
+                  </div>
+                ))}
+                {skippedDsBefore.map(({ d, day: dd }) => (
+                  <div key={d.id} className="lb-csshot lb-csshot--nested">
+                    <span className="lb-stag">{dsLabels.get(d.id) ?? d.label}</span>
+                    <span className="lb-csshot-text">{[sizeName(d.size), d.description].filter(Boolean).join(', ') || 'No description'}</span>
+                    <span className="lb-row lb-csshot-end"><Badge kind="plain">{d.kind === 'pickup' ? 'Pickup' : 'Extra'}</Badge><Badge kind="plain">Skipped</Badge><span className="lb-caption">Day {days.indexOf(dd) + 1} · {formatDate(dd.day_date, true)}</span></span>
                   </div>
                 ))}
               </>
@@ -559,6 +614,10 @@ export default function CallSheetsPage() {
         </>
       )}
       {shotOpen && <ShotWindow shotId={shotOpen} onClose={() => setShotOpen(null)} />}
+      {dsDialog && (
+        <DayShotDialog mode={dsDialog} pid={pid} dayId={day.id} scenes={active} shots={shotsQ.data ?? []} position={nextDsPosition} editable={canAddDs}
+          parentNumber={(sh) => labelOfShot(sh)} onClose={() => setDsDialog(null)} onSaved={() => void qc.invalidateQueries({ queryKey: ['day-shots', pid] })} />
+      )}
       {wrapOpen === 'wrap' && (
         <Dialog title="Wrap the day" onClose={() => { if (!busy) setWrapOpen(null) }}>
           <div className="lb-stack">

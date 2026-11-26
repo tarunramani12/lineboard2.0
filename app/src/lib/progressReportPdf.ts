@@ -83,7 +83,7 @@ export async function progressPdf(i: ProgressInput): Promise<Blob> {
     y += 6.5
     for (const { r, s } of g.items) {
       const comment = s.comment.trim() ? fit(s.comment, U - 10) : []
-      const desc = fit([s.size, s.description].filter(Boolean).join(' · ') || 'No description', 100)
+      const desc = fit([s.is_pickup ? 'Pickup' : '', s.size, s.description].filter(Boolean).join(' · ') || 'No description', 100)
       const meta = metaLine(s)
       const h = 4 + desc.length * 4 + (s.takes.length || s.outcome === 'done' ? 5 : 5) + (meta ? 4 : 0) + Math.max(comment.length, 1) * 3.9 + 3
       need(h)

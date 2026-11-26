@@ -12,6 +12,8 @@ export interface ProgressTake { take: string; slate: string; ok: boolean; ng: bo
 export interface ProgressShot {
   id: string; report_id: string; shot_id: string | null; scene_id: string | null; position: number; label: string; scene_label: string
   outcome: ShotStatus; description: string; size: string; ok_take: string; comment: string; takes: ProgressTake[]
+  /** A pickup or extra shot of that day (its label is the number with the added text). */
+  is_pickup?: boolean; day_shot_id?: string | null
 }
 export interface ProgressData { reports: ProgressReport[]; shots: Map<string, ProgressShot[]> }
 
@@ -80,12 +82,12 @@ const q = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.
 
 /** The same report as one table: one row per shot per day. */
 export function progressCsv(i: ProgressInput): string {
-  const head = ['Block', 'Day', 'Date', 'Wrap time', 'Scene', 'Shot', 'Description', 'Size', 'Status', 'OK take', 'Takes', 'Camera rolls', 'Lens', 'TC in', 'TC out', 'Comment', 'Notes of the day']
+  const head = ['Block', 'Day', 'Date', 'Wrap time', 'Scene', 'Shot', 'Pickup', 'Description', 'Size', 'Status', 'OK take', 'Takes', 'Camera rolls', 'Lens', 'TC in', 'TC out', 'Comment', 'Notes of the day']
   const lines = [head.map(q).join(',')]
   for (const r of i.reports) {
     for (const s of i.shots.get(r.id) ?? []) {
       const t = s.takes
-      lines.push([i.blockOf(r), i.dayNoOf(r), r.report_date, r.wrap_time, s.scene_label, s.label, s.description, s.size, STATUS_TEXT[s.outcome], s.ok_take,
+      lines.push([i.blockOf(r), i.dayNoOf(r), r.report_date, r.wrap_time, s.scene_label, s.label, s.is_pickup ? 'Yes' : '', s.description, s.size, STATUS_TEXT[s.outcome], s.ok_take,
         t.map(takeLine).join('; '), [...new Set(t.map((x) => x.roll).filter(Boolean))].join('; '), [...new Set(t.map((x) => x.lens).filter(Boolean))].join('; '),
         t[0]?.tc_in ?? '', t[t.length - 1]?.tc_out ?? '', s.comment, r.notes].map(q).join(','))
     }

@@ -7,6 +7,7 @@ import {
   FIELD_LABEL, LENSES, MOVEMENTS, SHOT_FIELDS, SHOT_TYPES, SIZES, STATUS_TEXT, canChangeStatus, canEditShotsFor, emptyShot, sizeName,
   shotLabel, slotAfter, teamsIEdit, TIME_OPTIONS, parseMinutes, timeText, useShots, type Shot, type ShotDraft, type ShotField, type ShotStatus,
 } from '../lib/shots'
+import { useDayShots } from '../lib/dayShots'
 import { removeFolder } from '../lib/storyboard'
 import { supabase } from '../lib/supabase'
 import type { Scene } from '../lib/types'
@@ -42,6 +43,8 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
   const [error, setError] = useState<string | null>(null)
   const [merge, setMerge] = useState<{ latest: Shot; fields: ShotField[]; pick: Record<string, 'mine' | 'theirs'> } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const dayShotRows = useDayShots(pid, false).data
+  const pickupCount = shot0 ? (dayShotRows ?? []).filter((d) => d.parent_shot_id === shot0.id).length : 0
 
   const ownerEd = (shot ? canEditShotsFor(b, shot.team_id) : mine.length > 0) && !readOnly
   const statusEd = canChangeStatus(b)
@@ -205,6 +208,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           </div>
         )}
         {error && <p className="lb-error" role="alert">{error}</p>}
+        {confirmDelete && pickupCount > 0 && <p className="lb-banner" role="alert">This shot has {pickupCount === 1 ? 'a pickup' : `${pickupCount} pickups`} on call sheets. Deleting the shot deletes {pickupCount === 1 ? 'it' : 'them'} too. If the shot is only not wanted any more, set its status to Dropped instead of deleting it.</p>}
         <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
           <span className="lb-row">
             {shot && ownerEd && !readOnly && <button className="lb-btn" disabled={busy} onClick={duplicate}>Duplicate</button>}

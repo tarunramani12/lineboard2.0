@@ -7,11 +7,13 @@ import { PageHeader } from '../components/PageHeader'
 import { GearChecklist } from '../components/GearChecklist'
 import { RowsEditor, type ColDef } from '../components/RowsEditor'
 import { useReportDownload } from '../components/ReportButton'
-import { CAMERA_LETTERS, RESULT_LABEL, TEST_TYPES, useCameraReports, useCameraTests, type CameraReport, type CameraTest, type Take, type TestClip } from '../lib/camera'
+import { CAMERA_LETTERS, RESULT_LABEL, TEST_TYPES, nextTakeFor, takeShotKey, useCameraReports, useCameraTests, type CameraReport, type CameraTest, type Take, type TestClip } from '../lib/camera'
 import { canEditDept } from '../lib/deptGear'
 import { canDownload } from '../lib/downloads'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
 import { shotLabel, useShots } from '../lib/shots'
+import { dayShotLabels, useDayShots } from '../lib/dayShots'
+import { useProgressReports } from '../lib/progress'
 import { sceneChoices } from '../lib/props'
 import { buildReportBundle, fileSafe, type Report } from '../lib/reportPdf'
 import { SECTIONS } from '../lib/sections'
@@ -55,7 +57,11 @@ const TAKE_COLS: ColDef[] = [
   { key: 'sound_roll', label: 'Sound roll', w: 90, max: 40 }, { key: 'circled', label: 'OK', kind: 'check', w: 60 }, { key: 'no_good', label: 'NG', kind: 'check', w: 60 }, { key: 'notes', label: 'Notes', w: 200, max: 500 },
 ]
 const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', shot_id: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '' })
-const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])) }) as RowData
+/** The Shot column holds a key: a shot id, 'd:' and a pickup or extra shot id, or 'l:' and the number of a shot that was deleted (the number stays in the log as text). */
+const toRow = (t: Take): RowData => ({
+  id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])),
+  shot_id: takeShotKey(t) || (t.shot_label ? 'l:' + t.shot_label : ''),
+}) as RowData
 
 function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[], shotName: (id: string | null) => string = () => ''): Report {
   const facts = [`Camera ${r.camera || '-'}`, r.roll && `Roll ${r.roll}`, r.body, r.codec, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `WB ${r.white_balance} K`, r.look_lut && `LUT ${r.look_lut}`].filter(Boolean).join('   ')
@@ -87,8 +93,8 @@ const CONTINUE_KEYS = ['scene_id', 'slate', 'lens', 't_stop', 'filter', 'nd', 'i
 const ROLL_FIELDS = ['report_date', 'camera', 'roll', 'body', 'codec', 'frame_rate', 'shutter', 'iso', 'white_balance', 'look_lut', 'notes'] as const
 
 /** One roll: its facts on top and ONE table of takes underneath. Everything saves by itself a moment after you type. */
-function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, onNewRoll, onDeleted, tabs }: {
-  pid: string; report: CameraReport; takes: Take[]; reports: CameraReport[]; sceneOptions: { id: string; label: string }[]; canEdit: boolean
+function RollView({ pid, report, takes, allTakes, reports, sceneOptions, canEdit, onPick, onNewRoll, onDeleted, tabs }: {
+  pid: string; report: CameraReport; takes: Take[]; allTakes: Take[]; reports: CameraReport[]; sceneOptions: { id: string; label: string }[]; canEdit: boolean
   onPick: (id: string) => void; onNewRoll: () => void; onDeleted: () => void; tabs: React.ReactNode
 }) {
   const { b } = useOutletContext<Ctx>()
@@ -102,21 +108,34 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
   // the shots of the take's scene, numbered like in the Shots section, so a take can say which shot it belongs to
   const shotsQ = useShots(pid)
   const scenesAll = useScenes(pid).data
+  // pickups and extra shots are a live list too (refreshed every few seconds), so a pickup added on the call sheet shows up here
+  const dayShotsQ = useDayShots(pid)
+  const progQ = useProgressReports(pid, true)
+  const dayLabels = useMemo(() => dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesAll ?? []), [dayShotsQ.data, shotsQ.data, scenesAll])
+  const wrappedDays = useMemo(() => new Set((progQ.data?.reports ?? []).map((r) => r.day_id)), [progQ.data])
   const shotOptionsOf = (row: RowData) => {
     const sc = (scenesAll ?? []).find((x) => x.id === row.scene_id)
     if (!sc) return []
     const si = (scenesAll ?? []).filter((x) => x.status === 'active').findIndex((x) => x.id === sc.id)
-    return (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).map((x, n) => ({ id: x.id, label: shotLabel(sc, si, n + 1) }))
+    const key = String(row.shot_id ?? '')
+    const list = (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).map((x, n) => ({ id: x.id, label: shotLabel(sc, si, n + 1) }))
+    const extra = (dayShotsQ.data ?? []).filter((d) => d.scene_id === sc.id && (!wrappedDays.has(d.day_id) || key === 'd:' + d.id)).map((d) => ({ id: 'd:' + d.id, label: dayLabels.get(d.id) ?? d.label }))
+    const kept = key.startsWith('l:') ? [{ id: key, label: key.slice(2) + ' (deleted)' }] : []
+    return [...list, ...extra, ...kept]
   }
-  // the shot of a take by id, numbered like in the Shots section (for the spreadsheet)
-  const shotNameOf = (id: string | null) => {
-    if (!id) return ''
-    const sh = (shotsQ.data ?? []).find((x) => x.id === id)
+  // the shot of a take by key, numbered like in the Shots section (for the spreadsheet)
+  const shotNameOf = (key: string | null) => {
+    if (!key) return ''
+    if (key.startsWith('l:')) return key.slice(2)
+    if (key.startsWith('d:')) return dayLabels.get(key.slice(2)) ?? ''
+    const sh = (shotsQ.data ?? []).find((x) => x.id === key)
     const sc = (scenesAll ?? []).find((x) => x.id === sh?.scene_id)
     if (!sh || !sc) return ''
     const si = (scenesAll ?? []).filter((x) => x.status === 'active').findIndex((x) => x.id === sc.id)
-    return shotLabel(sc, si, (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).findIndex((x) => x.id === id) + 1)
+    return shotLabel(sc, si, (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).findIndex((x) => x.id === key) + 1)
   }
+  // the take number put in by picking a shot, per row: a number someone typed by hand is never overwritten
+  const autoTake = useRef(new Map<string, string>())
   const rowsRef = useRef(rows), fRef = useRef(f)
   const dirty = useRef(new Set<string>()), gone = useRef(new Set<string>()), headDirty = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -136,7 +155,11 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
       }
       if (del.length) { const { error: e } = await supabase.from('camera_report_takes').delete().in('id', del); if (e) throw e }
       const body = rowsRef.current.map((r, position) => ({ r, position })).filter(({ r }) => ids.includes(r.id))
-        .map(({ r, position }) => ({ id: r.id, report_id: report.id, project_id: pid, position, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (k === 'scene_id' || k === 'shot_id') && !r[k] ? null : r[k]])) }))
+        .map(({ r, position }) => {
+          const key = String(r.shot_id ?? '')
+          const ref = key.startsWith('d:') ? { shot_id: null, day_shot_id: key.slice(2), shot_label: shotNameOf(key) } : key.startsWith('l:') ? { shot_id: null, day_shot_id: null, shot_label: key.slice(2) } : key ? { shot_id: key, day_shot_id: null, shot_label: shotNameOf(key) } : { shot_id: null, day_shot_id: null, shot_label: '' }
+          return { id: r.id, report_id: report.id, project_id: pid, position, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, k === 'scene_id' && !r[k] ? null : r[k]])), ...ref }
+        })
       if (body.length) { const { error: e } = await supabase.from('camera_report_takes').upsert(body); if (e) throw e }
       setState('saved'); setError(null); refresh()
     } catch (e) {
@@ -150,19 +173,40 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
   useEffect(() => () => { void flushRef.current() }, [])
 
   const setHead = (k: (typeof ROLL_FIELDS)[number], v: string) => { const n = { ...fRef.current, [k]: v }; fRef.current = n; setF(n); headDirty.current = true; later() }
-  const change = (next: RowData[]) => {
-    const prev = rowsRef.current, prevIdx = new Map(prev.map((r, i) => [r.id, i])), prevRow = new Map(prev.map((r) => [r.id, r]))
+  /** The take number for a shot just picked on a row: 1, or one more than the shot's last take in any roll. */
+  const takeAfterPick = (rowId: string, key: string, rowsNow: RowData[]) => {
+    const others = [...allTakes.filter((t) => t.report_id !== report.id).map((t) => ({ k: takeShotKey(t), take: t.take })), ...rowsNow.filter((r) => r.id !== rowId).map((r) => ({ k: String(r.shot_id ?? ''), take: String(r.take ?? '') }))]
+    return nextTakeFor(others.filter((o) => o.k === key).map((o) => o.take))
+  }
+  const change = (next0: RowData[]) => {
+    const prev = rowsRef.current
+    const before = new Map(prev.map((r) => [r.id, r]))
+    const next = next0.map((r) => {
+      const old = before.get(r.id)
+      if (!old || String(old.shot_id ?? '') === String(r.shot_id ?? '')) return r
+      const key = String(r.shot_id ?? '')
+      if (!key || key.startsWith('l:')) return r
+      const cur = String(r.take ?? '').trim()
+      if (cur && cur !== autoTake.current.get(r.id)) return r
+      const t = takeAfterPick(r.id, key, next0)
+      autoTake.current.set(r.id, t)
+      return { ...r, take: t }
+    })
+    const prevIdx = new Map(prev.map((r, i) => [r.id, i])), prevRow = new Map(prev.map((r) => [r.id, r]))
     next.forEach((r, i) => { if (prevRow.get(r.id) !== r || prevIdx.get(r.id) !== i) dirty.current.add(r.id) })   // a changed row, or one that moved down
     prev.forEach((r) => { if (!next.some((n) => n.id === r.id)) { gone.current.add(r.id); dirty.current.delete(r.id) } })
     rowsRef.current = next; setRows(next); later()
   }
-  const addRow = (mode: 'new' | 'continue') => {
+  /** Continue shot: the same shot, the next take. New shot: the same scene, the shot is chosen next. New scene: an empty row. The very first row starts at take 1. */
+  const addRow = (mode: 'shot' | 'new-shot' | 'scene') => {
     const last = rows[rows.length - 1]
     const row: RowData = { id: newId(), ...blankTake() }
-    if (mode === 'continue' && last) { for (const k of CONTINUE_KEYS) row[k] = last[k]; row.take = nextNumber(String(last.take ?? '')) }
+    if (!last) { row.take = '1'; autoTake.current.set(row.id, '1') }
+    else if (mode === 'shot') { for (const k of CONTINUE_KEYS) row[k] = last[k]; row.shot_id = last.shot_id; row.take = nextNumber(String(last.take ?? '')) }
+    else if (mode === 'new-shot') row.scene_id = last.scene_id
     change([...rows, row]); setAsking(false)
   }
-  const plus = () => (rows.length === 0 ? addRow('new') : setAsking((a) => !a))
+  const plus = () => (rows.length === 0 ? addRow('scene') : setAsking((a) => !a))
 
   const pdf = useReportDownload(`${fileSafe(b.project.name)}-camera-report-${fileSafe(f.roll || 'roll')}`,
     () => buildReportBundle(reportPdf(b.project.name, { ...report, ...f, report_date: f.report_date || null }, rows as unknown as Take[], sceneOptions, shotNameOf)))
@@ -213,8 +257,9 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
         extra={asking ? (
           <span className="lb-row" role="group" aria-label="Add a take">
             <span className="lb-caption">New take:</span>
-            <button type="button" className="lb-btn lb-btn--sm lb-btn--primary" autoFocus onClick={() => addRow('continue')}>Continue scene</button>
-            <button type="button" className="lb-btn lb-btn--sm" onClick={() => addRow('new')}>New scene</button>
+            <button type="button" className="lb-btn lb-btn--sm lb-btn--primary" autoFocus onClick={() => addRow('shot')}>Continue shot</button>
+            <button type="button" className="lb-btn lb-btn--sm" onClick={() => addRow('new-shot')}>New shot</button>
+            <button type="button" className="lb-btn lb-btn--sm" onClick={() => addRow('scene')}>New scene</button>
             <button type="button" className="lb-btn lb-btn--sm" onClick={() => setAsking(false)}>Cancel</button>
           </span>
         ) : null} />
@@ -267,7 +312,7 @@ function ReportTab({ tabs }: { tabs: React.ReactNode }) {
   return (
     <>
       {error && <p className="lb-error" role="alert">{error}</p>}
-      <RollView key={current.id} pid={pid} report={current} takes={takes.get(current.id) ?? []} reports={reports} sceneOptions={sceneOptions} canEdit={canEdit}
+      <RollView key={current.id} pid={pid} report={current} takes={takes.get(current.id) ?? []} allTakes={[...takes.values()].flat()} reports={reports} sceneOptions={sceneOptions} canEdit={canEdit}
         onPick={pick} onNewRoll={() => void newRoll()} onDeleted={() => setChosen('')} tabs={tabs} />
     </>
   )

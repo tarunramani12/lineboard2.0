@@ -7,7 +7,7 @@ export interface CameraReport {
   frame_rate: string; shutter: string; iso: string; white_balance: string; ac1: string; ac2: string; look_lut: string; notes: string; created_at: string; updated_at: string
 }
 export interface Take {
-  id: string; report_id: string; project_id: string; scene_id: string | null; shot_id: string | null; slate: string; take: string; lens: string; t_stop: string; filter: string; nd: string
+  id: string; report_id: string; project_id: string; scene_id: string | null; shot_id: string | null; day_shot_id: string | null; shot_label: string; slate: string; take: string; lens: string; t_stop: string; filter: string; nd: string
   iso: string; shutter: string; white_balance: string; tc_in: string; tc_out: string; focus_distance: string; sound_roll: string
   circled: boolean; no_good: boolean; notes: string; position: number
 }
@@ -73,3 +73,19 @@ export function takesForScene(d: CameraData | undefined, sceneId: string): { rep
 
 /** A take counts as filled in when it has anything beyond its scene. */
 export const takeCount = (groups: { takes: Take[] }[]) => groups.reduce((n, g) => n + g.takes.length, 0)
+
+/** The key of the shot a take names: a normal shot, a pickup or extra shot ('d:' and its id), or '' for none. */
+export const takeShotKey = (t: { shot_id: string | null; day_shot_id: string | null }) => (t.day_shot_id ? 'd:' + t.day_shot_id : t.shot_id ?? '')
+
+/**
+ * The take number to start from when a shot is picked: 1 for a shot with no takes yet, otherwise one more than its highest take,
+ * counting every roll of the project. Takes that hold no number are ignored.
+ */
+export function nextTakeFor(existing: string[]): string {
+  let top = 0
+  for (const t of existing) {
+    const m = /(\d+)/.exec(String(t ?? ''))
+    if (m) top = Math.max(top, Number(m[1]))
+  }
+  return String(top + 1)
+}

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { takeCount, takesForScene, type CameraData, type CameraReport, type Take } from './camera'
 import { nextNumber } from '../pages/Camera'
+import { nextTakeFor, takeShotKey } from './camera'
 import { diagramsForScene, nextFixtureNo, shapeInfo, type Diagram, type LightingData, type Shape } from './lighting'
 
 const report = (id: string, date: string | null, roll: string): CameraReport => ({ id, project_id: 'p', sheet_no: '', report_date: date, dop: '', camera: 'A', roll, body: '', codec: '', frame_rate: '', shutter: '', iso: '', white_balance: '', ac1: '', ac2: '', look_lut: '', notes: '', created_at: '2026-01-01', updated_at: '2026-01-01' })
-const take = (id: string, reportId: string, sceneId: string | null, position = 0): Take => ({ id, report_id: reportId, project_id: 'p', scene_id: sceneId, shot_id: null, slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '', position })
+const take = (id: string, reportId: string, sceneId: string | null, position = 0): Take => ({ id, report_id: reportId, project_id: 'p', scene_id: sceneId, shot_id: null, day_shot_id: null, shot_label: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '', position })
 
 describe('takesForScene', () => {
   // newest roll first in the data, as the page sorts it
@@ -52,5 +53,16 @@ describe('lighting diagrams', () => {
     expect(shapeInfo('furniture').kind).toBe('box')
     expect(shapeInfo('text').kind).toBe('text')
     expect(shapeInfo('fresnel').kind).toBe('symbol')
+  })
+})
+
+describe('the take number after picking a shot', () => {
+  it('is 1 for a shot with no takes', () => { expect(nextTakeFor([])).toBe('1'); expect(nextTakeFor(['', ' '])).toBe('1') })
+  it('is one more than the highest take of that shot', () => { expect(nextTakeFor(['1', '2', '3'])).toBe('4'); expect(nextTakeFor(['3', '1'])).toBe('4'); expect(nextTakeFor(['9'])).toBe('10') })
+  it('reads the number in a take such as 2A', () => { expect(nextTakeFor(['2A'])).toBe('3') })
+  it('names the shot of a take by a normal shot or by a pickup', () => {
+    expect(takeShotKey({ shot_id: 's1', day_shot_id: null })).toBe('s1')
+    expect(takeShotKey({ shot_id: null, day_shot_id: 'p1' })).toBe('d:p1')
+    expect(takeShotKey({ shot_id: null, day_shot_id: null })).toBe('')
   })
 })

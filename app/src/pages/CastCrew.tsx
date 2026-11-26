@@ -401,7 +401,7 @@ export default function CastCrew() {
                 {show === 'crew' && <span className="lb-shotcell">{r.department || <span className="lb-muted lb-dash">–</span>}</span>}
                 <span className="lb-shotcell">{r.all_scenes ? 'All scenes' : n ? `${n} ${n === 1 ? 'scene' : 'scenes'}` : <span className="lb-muted lb-dash">–</span>}</span>
                 {seeContacts && <span className="lb-shotcell">{c && (c.phone || c.email) ? <>{c.phone}{c.phone && c.email ? ' · ' : ''}{c.email}</> : <span className="lb-muted lb-dash">–</span>}</span>}
-                <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
               </div>
               </SwipeRow>
             )

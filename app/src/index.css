@@ -1487,3 +1487,31 @@ select.lb-input { border-radius: var(--radius-md); font-weight: 500; }
 .lb-closewrap + * { max-width: calc(100% - 62px); }
 .lb-dialog h2 { padding-right: 58px; }
 .lb-se-top > .lb-closex { order: 99; }
+
+
+/* Dropdowns: a glass button with an arrow, the same glass as the close pill and the selection bar. */
+:root { --sel-fill: rgba(255,255,255,.62); --sel-edge: rgba(255,255,255,.85); --sel-ring: rgba(0,0,0,.16); --sel-shine: .7; --sel-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); --selh-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sel-fill: rgba(90,90,92,.55); --sel-edge: rgba(255,255,255,.22); --sel-ring: rgba(255,255,255,.12); --sel-shine: .16; --sel-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); --selh-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); } }
+:root[data-theme="dark"] { --sel-fill: rgba(90,90,92,.55); --sel-edge: rgba(255,255,255,.22); --sel-ring: rgba(255,255,255,.12); --sel-shine: .16; --sel-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); --selh-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+select.lb-input {
+  appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; font-weight: 600; color: var(--ink);
+  min-height: var(--touch-min); padding: 0 44px 0 18px; border: 1px solid var(--sel-edge); border-radius: 22px; outline: 1px solid var(--sel-ring); outline-offset: 0;
+  background: var(--sel-chev) no-repeat right 16px center / 14px 14px, linear-gradient(155deg, rgba(255,255,255,var(--sel-shine)), rgba(255,255,255,0) 55%), var(--sel-fill);
+  -webkit-backdrop-filter: blur(18px) saturate(190%); backdrop-filter: blur(18px) saturate(190%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 4px 12px rgba(0,0,0,.12); transition: box-shadow .12s;
+}
+select.lb-input:focus { border-color: var(--sel-edge); }
+select.lb-input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { select.lb-input:not(:disabled):hover { border-color: var(--sel-edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 16px rgba(0,0,0,.18); } }
+select.lb-input:disabled { opacity: .6; cursor: default; background: var(--sel-chev) no-repeat right 16px center / 14px 14px, var(--sel-fill); }
+.lb-header select.lb-input { color: var(--on-ink); border-color: color-mix(in srgb, var(--on-ink) 30%, transparent); outline-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: var(--selh-chev) no-repeat right 16px center / 14px 14px, color-mix(in srgb, var(--on-ink) 14%, transparent); }
+.lb-camhead select.lb-input { padding: 0 34px 0 0; min-height: 32px; border: 0; outline: 0; border-radius: 0; box-shadow: none; background: var(--sel-chev) no-repeat right 8px center / 12px 12px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lb-matrix select { padding-right: 34px; background-position: right 10px center; background-size: 12px 12px; background-image: var(--sel-chev); background-repeat: no-repeat; border-radius: 16px; }
+select.lb-cell { background-image: var(--sel-chev); background-position: right 6px center; background-size: 12px 12px; background-repeat: no-repeat; padding-right: 22px; }
+select.lb-cell:disabled { background-image: none; padding-right: 8px; }
+
+/* The lock button (LockButton): the same colours as the call sheet lock chip. Locked is green, unlocked is red, white padlock. */
+.lb-btn.lb-lockicon, .lb-header .lb-btn.lb-lockicon { background: var(--red-solid); color: #fff; border: 0; box-shadow: none; }
+.lb-btn.lb-lockicon[aria-pressed="true"], .lb-header .lb-btn.lb-lockicon[aria-pressed="true"] { background: var(--green-solid); color: #fff; }
+@media (hover: hover) { .lb-btn.lb-lockicon:not(:disabled):hover { filter: brightness(1.1); } }

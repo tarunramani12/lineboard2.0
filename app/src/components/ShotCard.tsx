@@ -27,7 +27,7 @@ export function ShotCard({ shot, sceneId, label, editable, reorder, first, last,
         </button>
         <span className="lb-sbline lb-caption">
           {shot.minutes != null && <span className="lb-shottime">{timeText(shot.minutes)}</span>}
-          {!editable ? <span className="lb-shotteam" title="Read only"><Icon name="lock" /> Read only</span> : <span />}
+          {!editable ? <span className="lb-shotteam" title="Read only"><Icon name="eye" /> Read only</span> : <span />}
           {reorder && (
             <span className="lb-shottools">
               <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet lb-grip" aria-label={`Drag shot ${label} to a new place`} title="Drag to reorder" onPointerDown={onGrip}><span aria-hidden="true">⋮⋮</span></button>

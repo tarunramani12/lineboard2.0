@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Choice, Dialog as TitleDialog, EmptyState, Icon, SceneChip, useAction, Dialog } from '../components/ui'
+import { Badge, Choice, LockButton, Dialog as TitleDialog, EmptyState, Icon, SceneChip, useAction, Dialog } from '../components/ui'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { estimateLines } from '../lib/fountain'
 import { friendlyError } from '../lib/errors'
@@ -392,6 +392,7 @@ export default function SchedulePage() {
                 <Badge kind="plain">{days.length} {days.length === 1 ? 'shoot day' : 'shoot days'}</Badge>
                 <Badge kind="plain">{[...present].filter((id) => sceneById.has(id)).length} of {active.length} scenes placed</Badge>
                 {editor && <button type="button" className="lb-btn lb-btn--sm" onClick={() => setDialog('edit')}><Icon name="pencil" /> Edit block</button>}
+                {canEditAny && <LockButton locked={locked} noun="block" onClick={() => setDialog('lock')} />}
               </span>
             </div>
             {sched.notes && <p className="lb-caption">{sched.notes}</p>}

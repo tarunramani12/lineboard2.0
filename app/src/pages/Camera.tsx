@@ -380,7 +380,7 @@ function TestTab({ tabs }: { tabs: React.ReactNode }) {
                 <span className="lb-shotcell">{t.test_types.join(', ') || dash}</span>
                 <span className="lb-shotcell">{resultBadge(t.result)}</span>
                 <span className="lb-shotcell">{clips.get(t.id)?.length ?? 0}</span>
-                <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
               </div>
             </SwipeRow>
           ))}

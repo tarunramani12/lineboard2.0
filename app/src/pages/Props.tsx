@@ -148,7 +148,7 @@ export default function PropsPage() {
                   <span className="lb-shotcell">{p.quantity}</span>
                   <span className="lb-shotcell">{p.description || <span className="lb-muted lb-dash">–</span>}</span>
                   <span className="lb-shotcell">{scenesText(p.all_scenes, links.get(p.id) ?? []) || <span className="lb-muted lb-dash">–</span>}</span>
-                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
                 </div>
               </SwipeRow>
             )

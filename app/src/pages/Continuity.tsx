@@ -286,7 +286,7 @@ export default function Continuity() {
                   <span className="lb-shotcell">{teamName(b.teams, e.team_id)}</span>
                   <span className="lb-shotcell">{scenesText(e.all_scenes, data.scenes.get(e.id) ?? []) || <span className="lb-muted lb-dash">–</span>}</span>
                   <span className="lb-shotcell">{imgs.length || <span className="lb-muted lb-dash">–</span>}</span>
-                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
                 </div>
               </SwipeRow>
             )

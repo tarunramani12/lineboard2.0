@@ -287,7 +287,7 @@ export default function Shots() {
                         <span className="lb-shotcell">{[sizeName(s.size), s.movement].filter(Boolean).join(' · ') || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell">{s.lens || <span className="lb-muted">–</span>}</span>
                         <span className="lb-shotcell lb-shottime">{s.minutes != null ? timeText(s.minutes) : <span className="lb-muted">–</span>}</span>
-                        <span className="lb-shotcell lb-shotteam" title={editable ? undefined : 'Read only'}>{!editable && <><Icon name="lock" /><span className="lb-sr">Read only</span></>}</span>
+                        <span className="lb-shotcell lb-shotteam" title={editable ? undefined : 'Read only'}>{!editable && <><Icon name="eye" /><span className="lb-sr">Read only</span></>}</span>
                       </span>
                       <span className="lb-shotcell"><StatusMark status={s.status} /></span>
                       <span className="lb-shottools">

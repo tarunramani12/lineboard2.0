@@ -319,6 +319,15 @@ export function Dialog({ title, children, onClose, sheet, badge, wide, bare, hid
     </div>, document.body)
 }
 
+/**
+ * The one lock control. Icon only, and it shows the CURRENT state like a toggle: a closed padlock on a black button when locked, an open padlock
+ * on an outline button when not. Its name and tooltip say what a tap does ("Unlock block"). Read-only rows use the eye icon, never the padlock.
+ */
+export function LockButton({ locked, noun, onClick, disabled }: { locked: boolean; noun: string; onClick: () => void; disabled?: boolean }) {
+  const label = `${locked ? 'Unlock' : 'Lock'} ${noun}`
+  return <button type="button" className="lb-btn lb-btn--icon lb-lockicon" aria-pressed={locked} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon name={locked ? 'lock' : 'unlock'} /></button>
+}
+
 /** The one way to close something: a red X at the top right. Used by every pop-up, full-page editor and panel. */
 export function CloseX({ onClick, label = 'Close', className }: { onClick: () => void; label?: string; className?: string }) {
   return <button type="button" className={'lb-closex' + (className ? ' ' + className : '')} aria-label={label} title={label} onClick={onClick}><Icon name="cross" /></button>

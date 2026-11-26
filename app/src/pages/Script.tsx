@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Banner, Dialog, EmptyState, Icon, useAction } from '../components/ui'
+import { Badge, Banner, Dialog, EmptyState, Icon, LockButton, useAction } from '../components/ui'
 import { SceneNav } from '../components/SceneNav'
 import { Mark, SceneFind, useSceneFind } from '../components/SceneFind'
 import { matchScene, sceneText } from '../lib/sceneSearch'
@@ -272,6 +272,7 @@ export default function Script() {
   const shownCount = find.q ? scenes.filter(found).length : scenes.length
   const quickBar = scenes.length > 0 ? (
     <>
+      {isOwner(b) && <LockButton locked={locked} noun="script" onClick={() => { navAct.setError(null); setLockDialog(true) }} />}
       {phone
         ? <button type="button" className="lb-btn lb-btn--icon" aria-label={`Scenes, ${active.length}`} title="Scenes" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}><Icon name="scenes" /></button>
         : <button type="button" className="lb-btn lb-btn--icon" aria-label={navCollapsed ? 'Show the scene list' : 'Hide the scene list'} title={navCollapsed ? 'Show the scene list' : 'Hide the scene list'} aria-pressed={!navCollapsed} onClick={toggleNav}><Icon name="scenes" /></button>}

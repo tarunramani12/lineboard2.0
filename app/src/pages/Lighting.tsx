@@ -240,7 +240,7 @@ function DiagramsTab({ tabs }: { tabs: React.ReactNode }) {
                 <span className="lb-shotcell">{d.day_night ? d.day_night.toUpperCase() : dash}</span>
                 <span className="lb-shotcell"><span className="lb-badge">{STATUS_LABEL[d.status]}</span></span>
                 <span className="lb-shotcell">{fixtures.get(d.id)?.length ?? 0}</span>
-                <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
               </div>
             </SwipeRow>
           ))}

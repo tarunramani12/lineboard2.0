@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, useMedia, type Ctx } from '../components/ProjectLayout'
-import { Badge, Choice, EmptyState, Icon, SwipeRow, rowOpen, Dialog } from '../components/ui'
+import { Badge, Choice, EmptyState, Icon, LockButton, SwipeRow, rowOpen, Dialog } from '../components/ui'
 import { AvailabilityTab, PhotosTab, ScenesTab } from '../components/LocationTabs'
 import { ScenePicker } from '../components/ScenePicker'
 import { sceneChoices } from '../lib/props'
@@ -262,8 +262,7 @@ function LocationDialog({ loc, data, canEdit, seeContacts, startTab, onClose, on
         <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
           <span className="lb-row">
             {loc && canEdit && !locked && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))}>{confirmDelete ? 'Really delete this location' : 'Delete'}</button>}
-            {loc && canEdit && !locked && <button className="lb-btn" disabled={busy} onClick={() => void setStatus('locked')}><Icon name="lock" /> Lock location</button>}
-            {loc && canEdit && locked && <button className="lb-btn" disabled={busy} onClick={() => void setStatus('scouted')}><Icon name="unlock" /> Unlock</button>}
+            {loc && canEdit && <LockButton locked={locked} noun="location" disabled={busy} onClick={() => void setStatus(locked ? 'scouted' : 'locked')} />}
           </span>
           <span className="lb-row">
             {canEdit && tab === 'details' && <button className="lb-btn lb-btn--primary" disabled={busy || !dirty} onClick={() => void save()}>{busy ? 'Saving' : loc ? 'Save' : 'Add'}</button>}

@@ -209,7 +209,7 @@ export function GearChecklist({ section, tabs }: { section: GearSection; tabs: R
                     <input type="checkbox" className="lb-cellcheck" aria-label={`${i.name} out`} checked={i.out_done} disabled={!canEdit} onChange={() => void tick(i, 'out_done')} />
                     <input type="checkbox" className="lb-cellcheck" aria-label={`${i.name} in`} checked={i.in_done} disabled={!canEdit} onChange={() => void tick(i, 'in_done')} />
                     <span className="lb-shotcell">{scenesText(i.all_scenes, links.get(i.id) ?? []) || <span className="lb-muted lb-dash">–</span>}</span>
-                    <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                    <span className="lb-cclock">{!canEdit && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
                   </div>
                 </SwipeRow>
               ))}

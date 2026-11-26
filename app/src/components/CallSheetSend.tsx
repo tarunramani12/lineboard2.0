@@ -1,6 +1,6 @@
 // Lock and send the call sheets of one block. One email per person, with every published sheet of the block attached as a PDF.
 import { useState } from 'react'
-import { Banner, Dialog, Icon } from './ui'
+import { Banner, Dialog, Icon, LockButton } from './ui'
 import { callSheetPdf } from '../lib/callsheetPdf'
 import { diffSnapshots, useSendLog, useSendPreview, type CallSheet, type SheetRevision } from '../lib/callsheets'
 import { kickEmail } from '../lib/email'
@@ -77,9 +77,7 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
           <span className="lb-caption">{total === 0 ? 'No call sheets in this block yet.' : `${lockedCount} of ${total} locked, ${sendable.length} published.`} One email per person, with every published sheet attached.</span>
         </div>
         <span className="lb-row">
-          <button className="lb-btn" disabled={total === 0 || busy !== null} onClick={() => void setLock(!allLocked)}>
-            <Icon name={allLocked ? 'unlock' : 'lock'} /> {allLocked ? 'Unlock call sheets' : 'Lock call sheets'}
-          </button>
+          <LockButton locked={allLocked} noun="call sheets" disabled={total === 0 || busy !== null} onClick={() => void setLock(!allLocked)} />
           <button className="lb-btn lb-btn--primary" disabled={sendable.length === 0 || busy !== null} onClick={() => { setError(null); setOpen(true) }}>Send call sheets</button>
         </span>
       </div>

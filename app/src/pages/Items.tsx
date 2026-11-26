@@ -227,7 +227,7 @@ export default function ItemsPage() {
                     <span className="lb-shotcell">{i.category || <span className="lb-muted lb-dash">–</span>}</span>
                     <span className="lb-shotcell">{i.description || <span className="lb-muted lb-dash">–</span>}</span>
                     <span className="lb-shotcell">{scenesText(i.all_scenes, links.get(i.id) ?? []) || <span className="lb-muted lb-dash">–</span>}</span>
-                    <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                    <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
                   </div>
                   </SwipeRow>
                 )

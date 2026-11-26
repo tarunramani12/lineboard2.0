@@ -349,7 +349,7 @@ export default function MakeupHair() {
                   </span>
                   <span className="lb-shotcell">{scenesText(l.all_scenes, data.scenes.get(l.id) ?? []) || <span className="lb-muted lb-dash">–</span>}</span>
                   <span className="lb-shotcell">{minutesText(l.minutes) || <span className="lb-muted lb-dash">–</span>}</span>
-                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="lock" /><span className="lb-sr">Read only</span></span>}</span>
+                  <span className="lb-cclock">{!editable && <span className="lb-rolock" title="Read only"><Icon name="eye" /><span className="lb-sr">Read only</span></span>}</span>
                 </div>
               </SwipeRow>
             )

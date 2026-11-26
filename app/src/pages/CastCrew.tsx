@@ -273,7 +273,6 @@ function RowDialog({ row, contact, roles, sceneIds, startCast, onClose, onSaved 
             {row && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}>{confirmDelete ? 'Really delete this person' : 'Delete'}</button>}
           </span>
           <span className="lb-row">
-            <button className="lb-btn" onClick={closeDialog}>Close</button>
             {editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : row ? 'Save' : 'Add'}</button>}
           </span>
         </div>

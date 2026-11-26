@@ -405,7 +405,6 @@ export default function Script() {
             <button className="lb-btn" disabled={exporting !== null} onClick={() => runExport('fountain')}>Fountain text (.fountain)</button>
           </div>
           {exportError && <p className="lb-error" role="alert">{exportError}</p>}
-          <div className="lb-actions"><button className="lb-btn" onClick={() => setExportOpen(false)}>Close</button></div>
         </Dialog>
       )}
       {nextRevDialog && (

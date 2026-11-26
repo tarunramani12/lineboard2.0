@@ -1,6 +1,9 @@
-import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { NUMBERED, SHAPES, nextFixtureNo, shapeInfo, type Shape, type ShapeType } from '../lib/lighting'
 import { newId } from '../lib/rowsSync'
+import { DrawInputToggle } from './DrawInputToggle'
+import { Icon } from './ui'
+import { drawAllowed } from '../lib/penMode'
 import { PEN_COLORS, PEN_DEFAULT } from '../lib/penColors'
 
 const MAX_PEN = 400
@@ -73,8 +76,13 @@ export function DiagramCanvas({ shapes, onChange, disabled, scale, northDeg, onN
     const hit = (s: Shape) => isPen(s) && (s.pts ?? []).some(([px, py]) => Math.hypot(px - x, py - y) < 16)
     if (shapes.some(hit)) onChange(shapes.filter((s) => !hit(s)))
   }
+  const lastType = useRef('')
   function place(e: RPointerEvent<SVGSVGElement>) {
     if (disabled || tool === 'select') return
+    if (!drawAllowed(e)) return   // a resting palm or knuckle
+    // a pen touching down after a finger stroke began: that was a palm, so take the stroke back
+    if (e.pointerType === 'pen' && pen.current && pen.current !== 'erase' && lastType.current === 'touch') { const id = pen.current; pen.current = null; onChange(shapes.filter((s) => s.id !== id)); return }
+    lastType.current = e.pointerType
     const { x, y } = toPoint(e)
     if (tool === 'pen') {
       if (shapes.filter(isPen).length >= MAX_PEN) return
@@ -96,6 +104,7 @@ export function DiagramCanvas({ shapes, onChange, disabled, scale, northDeg, onN
   function down(e: RPointerEvent, s: Shape, mode: 'move' | 'a' | 'b' | 'size') {
     if (disabled || tool !== 'select') return
     e.stopPropagation()
+    if (!drawAllowed(e)) return
     svg.current?.setPointerCapture(e.pointerId)
     const p = toPoint(e)
     drag.current = { id: s.id, mode, ox: p.x, oy: p.y, orig: s }
@@ -126,6 +135,24 @@ export function DiagramCanvas({ shapes, onChange, disabled, scale, northDeg, onN
   const remove = () => { if (selected) { onChange(shapes.filter((s) => s.id !== selected.id)); setSel(null) } }
   const copy = () => { if (selected) { const c: Shape = { ...selected, id: newId(), x: selected.x + 25, y: selected.y + 25, ...(selected.x2 !== undefined ? { x2: (selected.x2 ?? 0) + 25, y2: (selected.y2 ?? 0) + 25 } : {}) }; if (NUMBERED.includes(c.t)) { c.n = nextFixtureNo(shapes); onNumbered?.(c) } onChange([...shapes, c]); setSel(c.id) } }
 
+  // Where the glass bar pops out: just right of the selected item (left of it near the right edge), in the drawing box's own pixels.
+  const [bar, setBar] = useState<{ left: number; top: number; flip: boolean } | null>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = svg.current, box = wrap.current
+    if (!selected || disabled || !el || !box) { setBar(null); return }
+    const info = shapeInfo(selected.t)
+    const x1 = selected.x, y1 = selected.y, x2 = selected.x2 ?? x1, y2 = selected.y2 ?? y1
+    const right = info.kind === 'line' ? Math.max(x1, x2) + 14 : info.kind === 'box' ? x1 + (selected.w ?? 100) + 14 : x1 + 36
+    const left = info.kind === 'line' ? Math.min(x1, x2) - 14 : x1 - 36
+    const midY = info.kind === 'line' ? (y1 + y2) / 2 : info.kind === 'box' ? y1 + (selected.h ?? 60) / 2 : y1
+    const flip = right > W - 80
+    const m = el.getScreenCTM(), r = box.getBoundingClientRect()
+    if (!m) return
+    const pt = el.createSVGPoint(); pt.x = flip ? left : right; pt.y = Math.min(H - 70, Math.max(70, midY))
+    const c = pt.matrixTransform(m)
+    setBar({ left: c.x - r.left, top: c.y - r.top, flip })
+  }, [selected, disabled])
   const groups = ['Film', 'Lights', 'Grip', 'Set'] as const
   return (
     <div className="lb-drawwrap">
@@ -143,15 +170,19 @@ export function DiagramCanvas({ shapes, onChange, disabled, scale, northDeg, onN
             <button type="button" className="lb-btn" aria-pressed={tool === 'pen'} onClick={() => setTool(tool === 'pen' ? 'select' : 'pen')}>Pen</button>
             <button type="button" className="lb-btn" aria-pressed={tool === 'eraser'} onClick={() => setTool(tool === 'eraser' ? 'select' : 'eraser')}>Eraser</button>
             {tool === 'pen' && <>
-              {PEN_COLORS.map((c) => <button key={c} type="button" className="lb-swatch" aria-label={`Pen colour ${c}`} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
               {PEN_WIDTHS.map(([l, w]) => <button key={w} type="button" className="lb-btn" aria-pressed={pw === w} onClick={() => setPw(w)}>{l}</button>)}
             </>}
             <button type="button" className="lb-btn" disabled={!strokes.length} onClick={() => onChange(shapes.filter((x) => x.id !== strokes[strokes.length - 1].id))}>Undo stroke</button>
             <button type="button" className="lb-btn" disabled={!strokes.length} onClick={() => onChange(shapes.filter((s) => !isPen(s)))}>Clear drawing</button>
+            {tool === 'pen' && <>
+              {PEN_COLORS.map((c) => <button key={c} type="button" className="lb-swatch" aria-label={`Pen colour ${c}`} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
+            </>}
+            <DrawInputToggle />
           </span>
         </div>
       )}
-      {!disabled && <p className="lb-caption" role="status">{tool === 'pen' ? 'Draw on the plan with a finger, a pencil or the mouse.' : tool === 'eraser' ? 'Drag across a pen stroke to rub it out. Symbols are not touched; use Select and Delete for those.' : tool === 'select' ? 'Pick a symbol above, then tap the drawing to place it. Tap a symbol to move, turn or name it.' : `Tap the drawing to place: ${shapeInfo(tool).label}.`}</p>}
+      {!disabled && <p className="lb-caption" role="status">{tool === 'pen' ? 'Draw on the plan with a pencil, a finger (if allowed) or the mouse.' : tool === 'eraser' ? 'Drag across a pen stroke to rub it out. Symbols are not touched; use Select and Delete for those.' : tool === 'select' ? 'Pick a symbol above, then tap the drawing to place it. Tap a symbol to move, turn or name it.' : `Tap the drawing to place: ${shapeInfo(tool).label}.`}</p>}
+      <div className="lb-drawbox" ref={wrap}>
       <svg ref={svg} className="lb-drawsvg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Lighting diagram drawing" onPointerDown={(e) => { if (tool === 'select') setSel(null); else place(e) }} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         style={{ color: 'var(--ink)', cursor: tool === 'select' ? 'default' : 'crosshair' }}>
         <defs>
@@ -215,16 +246,22 @@ export function DiagramCanvas({ shapes, onChange, disabled, scale, northDeg, onN
           return <path key={s.id} d={d} fill="none" stroke={ink ? 'currentColor' : s.c} strokeWidth={s.sw ?? 6} strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: 'none' }} />
         })}
       </svg>
+      {selected && !disabled && bar && (
+        <div className={'lb-glassbar' + (bar.flip ? ' is-flip' : '')} style={{ left: bar.left, top: bar.top }} role="toolbar" aria-orientation="vertical" aria-label={`${shapeInfo(selected.t).label}${selected.n ? ` ${selected.n}` : ''}`}>
+          {shapeInfo(selected.t).kind === 'symbol' && <>
+            <button type="button" aria-label="Turn left" title="Turn left" onClick={() => turn(-15)}><Icon name="turnleft" /></button>
+            <button type="button" aria-label="Turn right" title="Turn right" onClick={() => turn(15)}><Icon name="turnright" /></button>
+          </>}
+          <button type="button" aria-label="Copy" title="Copy" onClick={copy}><Icon name="copy" /></button>
+          <button type="button" className="is-danger" aria-label="Delete" title="Delete" onClick={remove}><Icon name="trash" /></button>
+          <button type="button" className="is-danger" aria-label="Close" title="Close" onClick={() => setSel(null)}><Icon name="cross" /></button>
+        </div>
+      )}
+      </div>
       {selected && !disabled && (
         <div className="lb-drawsel" role="group" aria-label="Selected symbol">
           <strong>{shapeInfo(selected.t).label}{selected.n ? ` ${selected.n}` : ''}</strong>
           <input className="lb-input" aria-label="Label" placeholder="Label" maxLength={40} value={selected.label ?? ''} onChange={(e) => patch(selected.id, { label: e.target.value })} />
-          {shapeInfo(selected.t).kind === 'symbol' && <>
-            <button type="button" className="lb-btn lb-btn--sm" onClick={() => turn(-15)}>Turn left</button>
-            <button type="button" className="lb-btn lb-btn--sm" onClick={() => turn(15)}>Turn right</button>
-          </>}
-          <button type="button" className="lb-btn lb-btn--sm" onClick={copy}>Copy</button>
-          <button type="button" className="lb-btn lb-btn--sm lb-btn--danger" onClick={remove}>Delete</button>
         </div>
       )}
     </div>

@@ -1,6 +1,8 @@
 import { PEN_COLORS } from '../lib/penColors'
 import { useEffect, useRef, useState } from 'react'
 import { MAX_STROKES, addPoint, paintFrame, type Stroke } from '../lib/storyboard'
+import { DrawInputToggle } from './DrawInputToggle'
+import { drawAllowed } from '../lib/penMode'
 import { Dialog, Icon } from './ui'
 
 const WIDTHS = [3, 6, 12]
@@ -57,8 +59,12 @@ export default function PhotoDraw({ url, strokes: initial, canEdit, busy, error,
     const r = e.currentTarget.getBoundingClientRect()
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]
   }
+  const lastType = useRef('')
   function down(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!canEdit) return
+    if (!drawAllowed(e)) return   // a resting palm or knuckle
+    if (e.pointerType === 'pen' && drawing.current && lastType.current === 'touch') { drawing.current = null; setStrokes((s) => s.slice(0, -1)) }
+    lastType.current = e.pointerType
     if (strokes.length >= MAX_STROKES) { setNote('That is as much drawing as one photo holds. Undo or clear some strokes.'); return }
     e.currentTarget.setPointerCapture(e.pointerId)
     const [x, y] = pos(e)
@@ -85,14 +91,15 @@ export default function PhotoDraw({ url, strokes: initial, canEdit, busy, error,
             <button type="button" aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}>Pen</button>
             <button type="button" aria-pressed={tool === 'eraser'} onClick={() => setTool('eraser')}>Eraser</button>
           </div>
-          <span className="lb-row" role="group" aria-label="Colour" style={{ gap: 6 }}>
-            {PEN_COLORS.map((c) => <button key={c} type="button" className={'lb-swatch' + (color === c && tool === 'pen' ? ' is-on' : '')} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={color === c} onClick={() => { setColor(c); setTool('pen') }} />)}
-          </span>
           <div className="lb-seg" role="group" aria-label="Width">
             {WIDTHS.map((w, i) => <button key={w} type="button" aria-pressed={width === w} onClick={() => setWidth(w)}>{['Thin', 'Medium', 'Thick'][i]}</button>)}
           </div>
           <button type="button" className="lb-btn lb-btn--sm" disabled={!strokes.length} onClick={() => setStrokes((s) => s.slice(0, -1))}>Undo</button>
           <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" disabled={!strokes.length} onClick={() => setStrokes([])}>Clear</button>
+          <span className="lb-row" role="group" aria-label="Colour" style={{ gap: 6 }}>
+            {PEN_COLORS.map((c) => <button key={c} type="button" className={'lb-swatch' + (color === c && tool === 'pen' ? ' is-on' : '')} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={color === c} onClick={() => { setColor(c); setTool('pen') }} />)}
+          </span>
+          <DrawInputToggle />
         </div>
       )}
       <div className="lb-drawstage">

@@ -343,7 +343,7 @@ function TestDialog({ pid, test, clips, onClose, onSaved }: { pid: string; test:
           {test && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this test' : 'Delete'}</button>}
           {canDownload(b, 'camera') && <button className="lb-btn" disabled={busy || pdf.busy} onClick={() => void pdf.go()}><Icon name="download" /> PDF</button>}
         </span>
-        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Close</button>{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : test ? 'Save' : 'Add'}</button>}</span>
+        <span className="lb-row">{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : test ? 'Save' : 'Add'}</button>}</span>
       </div>
     </Dialog>
   )

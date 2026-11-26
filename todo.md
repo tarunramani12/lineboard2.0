@@ -24,6 +24,12 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 
 **Not doing.** App changes (including the note blocked people see), payments, an in-app request form with its own table. Full plan file: `/Users/tarun/.claude/plans/i-want-my-app-joyful-snail-of-28cb9489-856e-4546-935d-f6632add6fc9.md`.
 
+## Lighting diagram glass bar (2026-11-26)
+- [x] Built (tsc, 194 tests, build pass). [ ] NOT deployed, NOT committed. [ ] Owner to try: select a light, wall, furniture and a line on the iPad; bar near the right edge; the Label row; whether 40px buttons are comfortable with the Pencil
+
+## Pen and palm (2026-11-26)
+- [x] Built, 194 unit tests, tsc, build pass. [ ] NOT deployed, NOT committed. [ ] Owner to try on the iPad with the Pencil: rest a palm and knuckle on the frame, photo and lighting drawings; try both settings of the switch; then say whether a finger should scroll the page over the drawing
+
 ## Deployed 2026-11-26 (ff6b154c)
 - [x] Everything from today deployed (shot window, fixed-size pop-ups, camera report sheet, dropdown look, camera and makeup icons, Team and access cards). Review fixes: hooks called after an early return on the Script and Cast and crew pages (could crash when access changed), a no-op comparison in the camera PDF. Lint has no errors (warnings remain), 190 unit tests and all database suites pass.
 - [x] Installed-app updates: `lib/updates.ts` asks for a new version when the app opens, returns to the front, and every 10 minutes, and reloads on the next return to the front once a new version is active. [ ] Owner: the first update to reach the home-screen app is still the slow old way; later ones should be fast. Check after the next deploy.

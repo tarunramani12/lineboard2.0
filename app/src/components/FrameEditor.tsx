@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Icon } from './ui'
 import { FullPage } from './FullPage'
+import { DrawInputToggle } from './DrawInputToggle'
+import { drawAllowed } from '../lib/penMode'
 import { friendlyError } from '../lib/errors'
 import { PEN_COLORS, PEN_DEFAULT } from '../lib/penColors'
 import { type Shot } from '../lib/shots'
@@ -101,8 +103,13 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
     const r = e.currentTarget.getBoundingClientRect()
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]
   }
+  const lastType = useRef('')
   function down(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!canEdit || isDone) return
+    if (!drawAllowed(e)) return   // a resting palm or knuckle
+    // a pen touching down after a finger stroke began: that was a palm, so take the stroke back
+    if (e.pointerType === 'pen' && drawing.current && lastType.current === 'touch') { drawing.current = null; setStrokes((s) => s.slice(0, -1)) }
+    lastType.current = e.pointerType
     if (tool === 'move') {
       const l = layers[Math.min(sel, layers.length - 1)]
       if (!l) return
@@ -216,7 +223,7 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
         {isDone ? (
           flatUrl ? <img className="lb-stage" style={{ aspectRatio: cssRatio(ratio), objectFit: 'contain' }} src={flatUrl} alt="Finished frame" /> : <div className="lb-stage lb-stage--empty" style={{ aspectRatio: cssRatio(ratio) }}>Loading</div>
         ) : (
-          <canvas ref={canvas} className="lb-stage" width={stage.w} height={stage.h} role="img" aria-label="Frame stage. Draw here with a finger, a pen or the mouse."
+          <canvas ref={canvas} className="lb-stage" width={stage.w} height={stage.h} role="img" aria-label="Frame stage. Draw here with a pen, a finger (if allowed) or the mouse."
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{ aspectRatio: cssRatio(ratio), cursor: !canEdit ? 'default' : tool === 'move' ? 'move' : 'crosshair', touchAction: 'none' }} />
         )}
 
@@ -228,10 +235,11 @@ export function FrameEditor({ shot, scene, frame, canEdit, urls, usedByOthers, c
                 <button type="button" aria-pressed={tool === 'eraser'} aria-current={tool === 'eraser' ? 'true' : undefined} onClick={() => setTool('eraser')}>Eraser</button>
                 <button type="button" aria-pressed={tool === 'move'} aria-current={tool === 'move' ? 'true' : undefined} disabled={!layers.length} onClick={() => setTool('move')}>Move photo</button>
               </div>
-              {PEN_COLORS.map((c) => <button key={c} className="lb-swatch" aria-label={`Pen colour ${c}`} aria-pressed={color === c && tool === 'pen'} style={{ background: c }} onClick={() => { setColor(c); setTool('pen') }} />)}
               {WIDTHS.map((w) => <button key={w} className="lb-btn lb-btn--sm" aria-pressed={width === w} onClick={() => setWidth(w)}>{w === 3 ? 'Thin' : w === 6 ? 'Medium' : 'Thick'}</button>)}
               <button className="lb-btn lb-btn--sm" disabled={!strokes.length} onClick={() => setStrokes((s) => s.slice(0, -1))}>Undo</button>
               <button className="lb-btn lb-btn--sm" disabled={!strokes.length} onClick={() => setStrokes([])}>Clear drawing</button>
+              {PEN_COLORS.map((c) => <button key={c} className="lb-swatch" aria-label={`Pen colour ${c}`} aria-pressed={color === c && tool === 'pen'} style={{ background: c }} onClick={() => { setColor(c); setTool('pen') }} />)}
+              <DrawInputToggle />
             </div>
             <div className="lb-stack">
               <span className="lb-label" style={{ padding: 0 }}>Photo layers ({layers.length} of {MAX_LAYERS})</span>

@@ -113,7 +113,7 @@ function ItemDialog({ section, pid, scheduleId, item, links, sceneOptions, categ
       {error && <p className="lb-error" role="alert">{error}</p>}
       <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
         <span className="lb-row">{item && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this item' : 'Delete'}</button>}</span>
-        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Close</button>{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : item ? 'Save' : 'Add'}</button>}</span>
+        <span className="lb-row">{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : item ? 'Save' : 'Add'}</button>}</span>
       </div>
     </Dialog>
   )

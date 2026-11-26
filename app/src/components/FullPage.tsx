@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Dialog, Icon } from './ui'
+import { CloseX, Dialog } from './ui'
 
 /**
  * A whole-page editor, the same frame as the script editing mode: a bar at the top with a label, the page's own buttons
@@ -21,7 +21,7 @@ export function FullPage({ label, actions, notes, dirty, onDiscard, onSave, chil
         <span className="lb-se-label">{label}</span>
         <span className="lb-se-grow" />
         {actions}
-        <button type="button" className="lb-btn lb-btn--icon" aria-label="Close" title="Close" onClick={requestClose}><Icon name="cross" /></button>
+        <CloseX onClick={requestClose} />
       </div>
       {notes && <div className="lb-se-notes">{notes}</div>}
       <div className="lb-se-scroll"><div className="lb-fp-body">{children}</div></div>

@@ -9,6 +9,9 @@ const paths: Record<string, ReactNode> = {
   eye: <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   warn: <><path d="M12 3l10 18H2L12 3z" /><path d="M12 10v5M12 18v.5" /></>,
   cross: <path d="M6 6l12 12M18 6L6 18" />,
+  turnleft: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></>,
+  turnright: <><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></>,
+  trash: <><path d="M4 7h16M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /></>,
   cloudoff: <><path d="M8 18h9a4 4 0 0 0 1-7.9A6 6 0 0 0 7 8" /><path d="M3 3l18 18" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   chev: <path d="M9 6l6 6-6 6" />,
@@ -308,11 +311,17 @@ export function Dialog({ title, children, onClose, sheet, badge, wide, bare, hid
   return createPortal(
     <div className={'lb-scrim' + (sheet ? ' lb-scrim--sheet' : '')} style={hidden ? { display: 'none' } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className={'lb-dialog' + (wide ? ' lb-dialog--wide' : '') + (fixed ? ' lb-dialog--fixed' : '')} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="lb-closewrap"><CloseX onClick={onClose} /></div>
         {badge}
         {!bare && <h2>{title}</h2>}
         {children}
       </div>
     </div>, document.body)
+}
+
+/** The one way to close something: a red X at the top right. Used by every pop-up, full-page editor and panel. */
+export function CloseX({ onClick, label = 'Close', className }: { onClick: () => void; label?: string; className?: string }) {
+  return <button type="button" className={'lb-closex' + (className ? ' ' + className : '')} aria-label={label} title={label} onClick={onClick}><Icon name="cross" /></button>
 }
 
 /** Run an async action with a busy flag and a plain-language error. */

@@ -201,7 +201,7 @@ function EntryDialog({ pid, entry, data, sceneOptions, onClose, onSaved }: {
       {error && <p className="lb-error" role="alert">{error}</p>}
       <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
         <span className="lb-row">{entry && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this entry' : 'Delete'}</button>}</span>
-        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Close</button>{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : entry ? 'Save' : 'Add'}</button>}</span>
+        <span className="lb-row">{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : entry ? 'Save' : 'Add'}</button>}</span>
       </div>
     </Dialog>
   )

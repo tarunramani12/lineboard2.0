@@ -266,7 +266,6 @@ function LocationDialog({ loc, data, canEdit, seeContacts, startTab, onClose, on
             {loc && canEdit && locked && <button className="lb-btn" disabled={busy} onClick={() => void setStatus('scouted')}><Icon name="unlock" /> Unlock</button>}
           </span>
           <span className="lb-row">
-            <button className="lb-btn" onClick={onClose}>Close</button>
             {canEdit && tab === 'details' && <button className="lb-btn lb-btn--primary" disabled={busy || !dirty} onClick={() => void save()}>{busy ? 'Saving' : loc ? 'Save' : 'Add'}</button>}
           </span>
         </div>

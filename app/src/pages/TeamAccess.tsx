@@ -434,7 +434,6 @@ function PersonDialog({ p, team, b, pid, onClose, admin }: { p: PersonRow; team:
           <button className="lb-btn lb-btn--danger" disabled={act.busy} onClick={() => go(() => supabase.from('members').delete().eq('id', p.id), true)}>Remove from the project</button>
         )}
       </div>
-      <div className="lb-actions"><button className="lb-btn" onClick={onClose}>Done</button></div>
     </Dialog>
   )
 }

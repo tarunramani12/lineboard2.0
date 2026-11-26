@@ -255,7 +255,7 @@ function LookDialog({ pid, look, data, people, sceneOptions, defaultTeam, onClos
       {error && <p className="lb-error" role="alert">{error}</p>}
       <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
         <span className="lb-row">{look && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this look' : 'Delete'}</button>}</span>
-        <span className="lb-row"><button className="lb-btn" onClick={onClose}>Close</button>{editable && (tab !== 'pictures' || !look) && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : look ? 'Save' : 'Add'}</button>}</span>
+        <span className="lb-row">{editable && (tab !== 'pictures' || !look) && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={save}>{busy ? 'Saving' : look ? 'Save' : 'Add'}</button>}</span>
       </div>
     </Dialog>
   )

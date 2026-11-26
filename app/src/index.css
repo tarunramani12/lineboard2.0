@@ -1445,3 +1445,36 @@ select.lb-input { border-radius: var(--radius-md); font-weight: 500; }
 .lb-shotframe { position: relative; width: 100%; max-width: 520px; margin: 0 auto; }
 .lb-shotframe > .lb-btn { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .lb-shotframe .lb-frame, .lb-shotframe canvas, .lb-shotframe svg, .lb-shotframe img { display: block; width: 100%; max-width: 100%; }
+
+/* Lighting diagram: the actions of the selected item, a small vertical glass bar that pops out beside it. */
+.lb-drawbox { position: relative; --glass-shine: .6; --glass-edge: rgba(255,255,255,.75); --glass-ring: rgba(0,0,0,.12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lb-drawbox { --glass-shine: .18; --glass-edge: rgba(255,255,255,.22); --glass-ring: rgba(255,255,255,.1); } }
+:root[data-theme="dark"] .lb-drawbox { --glass-shine: .18; --glass-edge: rgba(255,255,255,.22); --glass-ring: rgba(255,255,255,.1); }
+.lb-glassbar { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 3px; padding: 5px; border-radius: 22px; transform: translate(12px, -50%); transform-origin: left center;
+  background: linear-gradient(155deg, rgba(255,255,255,var(--glass-shine)) 0%, rgba(255,255,255,0) 55%), color-mix(in srgb, var(--g-bg2) 58%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(190%); backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid var(--glass-edge); outline: 1px solid var(--glass-ring); outline-offset: 0;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -8px 14px rgba(255,255,255,.06), 0 12px 30px rgba(0,0,0,.26), 0 2px 6px rgba(0,0,0,.14); animation: lb-glass-pop .16s ease-out; }
+.lb-glassbar.is-flip { transform: translate(calc(-100% - 12px), -50%); transform-origin: right center; }
+.lb-glassbar::before { content: ''; position: absolute; top: 50%; left: -6px; width: 11px; height: 11px; margin-top: -5px; transform: rotate(45deg); border-radius: 3px 0 3px 3px; background: color-mix(in srgb, var(--g-bg2) 70%, transparent);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-left: 1px solid var(--glass-edge); border-bottom: 1px solid var(--glass-edge); }
+.lb-glassbar.is-flip::before { left: auto; right: -6px; transform: rotate(225deg); }
+.lb-glassbar button { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 16px; background: transparent; color: var(--ink); cursor: pointer; transition: background .12s; }
+.lb-glassbar button .lb-icon { width: 20px; height: 20px; stroke-width: 2; }
+.lb-glassbar button.is-danger { color: var(--red); }
+@media (hover: hover) { .lb-glassbar button:hover { background: color-mix(in srgb, var(--ink) 9%, rgba(255,255,255,.3)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); } }
+.lb-glassbar button:active { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.lb-glassbar button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+@keyframes lb-glass-pop { from { opacity: 0; scale: .85; } to { opacity: 1; scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .lb-glassbar { animation: none; } }
+
+/* The close X: red, top right, the same everywhere (pop-ups, full-page editors, the script editor). */
+.lb-closex { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--touch-min); height: var(--touch-min); padding: 0; border: 1.5px solid var(--red); border-radius: 50%; background: var(--paper); color: var(--red); cursor: pointer; }
+.lb-closex .lb-icon { width: 18px; height: 18px; stroke-width: 2.8; }
+@media (hover: hover) { .lb-closex:hover { background: color-mix(in srgb, var(--red) 12%, var(--paper)); } }
+.lb-closex:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.lb-closewrap { position: sticky; top: -2px; z-index: 5; display: flex; justify-content: flex-end; height: 0; margin: -6px -10px calc(-14px) 0; }
+.lb-closewrap > .lb-closex { margin-top: -6px; }
+.lb-closewrap + * { max-width: calc(100% - 48px); }
+.lb-dialog h2 { padding-right: 44px; }
+.lb-se-top > .lb-closex { order: 99; }

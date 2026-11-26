@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Banner, Dialog, Icon } from './ui'
+import { Banner, CloseX, Dialog, Icon } from './ui'
 import { friendlyError } from '../lib/errors'
 import { looksLikeHeading, ELEMENT_LABELS, type Element, type ElementKind } from '../lib/fountain'
 import { acquireLock, placeAfter, releaseLock, revisionLabel, saveSceneText, type SceneText } from '../lib/script'
@@ -235,7 +235,7 @@ export function ScriptEditor({ scene, after, scenes, locked, revisionNo, pid, in
         )}
         <span className="lb-se-grow" />
         <button type="button" className="lb-btn lb-btn--primary" disabled={!canSave || !changed} onClick={() => void save()}>{busy ? 'Saving' : 'Save scene'}</button>
-        <button type="button" className="lb-btn lb-btn--icon" aria-label="Close script editing mode" title="Close" onClick={requestClose}><Icon name="cross" /></button>
+        <CloseX onClick={requestClose} label="Close script editing mode" />
       </div>
       {(extraHeading || lost || error) && (
         <div className="lb-se-notes">

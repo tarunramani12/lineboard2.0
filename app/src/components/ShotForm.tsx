@@ -202,7 +202,6 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
             {shot && ownerEd && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}>{confirmDelete ? 'Really delete this shot' : 'Delete'}</button>}
           </span>
           <span className="lb-row">
-            <button className="lb-btn" onClick={onClose}>Close</button>
             <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(merge) || !dirty || (!shot && !ownerEd) || (shot ? !(ownerEd || statusEd) : false)} onClick={save}>{busy ? 'Saving' : shot ? 'Save shot' : 'Add shot'}</button>
           </span>
         </div>

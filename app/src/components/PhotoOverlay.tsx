@@ -5,7 +5,7 @@ export function PhotoOverlay({ src, alt, onClose }: { src: string; alt: string; 
   return (
     <Dialog title={alt} onClose={onClose} bare wide>
       <button type="button" className="lb-photo-over" onClick={onClose} aria-label="Close the picture"><img src={src} alt={alt} /></button>
-      <div className="lb-row" style={{ justifyContent: 'space-between' }}><span className="lb-caption">{alt}</span><button className="lb-btn" onClick={onClose}>Close</button></div>
+      <span className="lb-caption">{alt}</span>
     </Dialog>
   )
 }

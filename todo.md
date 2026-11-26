@@ -28,7 +28,7 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 - [ ] LATER (owner will build it): cast availability. It was on the Schedule page: a 'Cast availability' card with 'Mark unavailable' (pick a cast member, dates, note), a badge on a scene strip when a cast member is unavailable that day, and a banner at the top listing scenes placed on such days. Removed from the screens now (built, tested live earlier). The database table `cast_unavailable` and its rules (migration 0019, tests in `supabase/tests/schedule.mjs`) are still in place and untouched, so nothing is lost. Deployed 2026-11-26. Location availability on the Locations page is a different thing and stays.
 
 ## Progress report after each shoot day (built 2026-11-26; plan in docs/progress-report-plan.md)
-- [ ] OWNER: paste `supabase/migrations/0071_progress_report.sql` (whole file) in the Supabase SQL Editor and say 'success' (the approval prompt declined it). 0070 is applied. Then Claude deploys.
+- [x] 0070 and 0071 applied (0071 pasted by the owner) and verified; app DEPLOYED and committed 2026-11-26.
 - [ ] Browser test with a real account after deploy: wrap a day (planned shots become skipped), see the Skipped shots section and the reminder on the next day, reopen, Schedule download, Files zip, Overview today's card, camera report Shot dropdown, OK take and comment on a call sheet shot
 - [ ] OK take and shot status could be a column in the Shots list and the shots PDF (not done)
 - [ ] PICKUPS (owner: talk about it later, do NOT add any pickup feature to the progress report now): shots that must be shot again or later; how they are rescheduled, flagged and reported

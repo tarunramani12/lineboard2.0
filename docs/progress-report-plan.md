@@ -14,7 +14,7 @@ Purpose: after every shoot day, a report of every shot that was shot (what was O
 
 ## Proposed data model (to confirm)
 - `progress_reports`: id, project_id, schedule_id, day_id (unique), report_date, general_call, wrap_time, notes, wrapped_at, wrapped_by, created_by.
-- `progress_report_shots`: day_report_id, shot_id, outcome (done, dropped, skipped), ok_take, takes (small JSON from the camera report), camera facts, comment (a few lines), position.
+- `progress_report_shots`: progress_report_id, shot_id, outcome (done, dropped, skipped), ok_take, takes (small JSON from the camera report), camera facts, comment (a few lines), position.
 - `camera_report_takes.shot_id` (new, optional) so takes tie to shots.
 - Who writes: the people who change shot status (Direction by default), the same rule as the call sheet shots. Camera takes stay with Camera.
 - Wrapping needs the day's call sheet; after wrapping nothing in the report changes (an owner or admin may unwrap).

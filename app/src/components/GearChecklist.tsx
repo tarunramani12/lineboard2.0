@@ -11,7 +11,7 @@ import { formatRange, scenesOnAnyDay, useScheduleData } from '../lib/schedule'
 import { useShots } from '../lib/shots'
 import { saveError } from '../lib/rowsSync'
 import { supabase } from '../lib/supabase'
-import { buildReportPdf, fileSafe, type Report } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe, type Report } from '../lib/reportPdf'
 import { PageHeader } from './PageHeader'
 import { useReportDownload } from './ReportButton'
 import { canDownload } from '../lib/downloads'
@@ -26,7 +26,12 @@ export function gearReport(a: { project: string; section: GearSection; blockName
   const blocks = cats.map((c) => ({ heading: c, cols, rows: a.items.filter((i) => (i.category || 'Other') === c).map((i) => [i.name, String(i.quantity), i.serial_no, i.size_rating, i.supplier, i.out_done ? 'X' : '', i.in_done ? 'X' : '', i.notes]) }))
   if (!blocks.length) blocks.push({ heading: '', cols, rows: [] })
   const title = a.section === 'camera' ? 'Camera gear checklist' : 'Lighting and grip gear list'
-  return { title: `${title}, ${a.blockName}`, subtitle: a.range, meta: a.project, size: 'a4', blocks, footer: `${a.project}, ${title.toLowerCase()}`, landscape: true }
+  const scenesOf = (i: GearItem) => (i.all_scenes ? 'All' : (a.links.get(i.id) ?? []).map((sid) => a.scenes.find((x) => x.id === sid)?.label.split('  ')[0] ?? '').filter(Boolean).join(', '))
+  const csv = {
+    head: ['Category', 'Item', 'Quantity', 'Size or rating', 'Serial number', 'Supplier', 'Prep date', 'Return date', 'Out', 'In', 'Scenes', 'Notes'],
+    rows: [...a.items].sort((x, y) => (x.category || 'Other').localeCompare(y.category || 'Other') || x.name.localeCompare(y.name)).map((i) => [i.category || 'Other', i.name, String(i.quantity), i.size_rating, i.serial_no, i.supplier, i.prep_date ?? '', i.return_date ?? '', i.out_done ? 'Yes' : '', i.in_done ? 'Yes' : '', scenesOf(i), i.notes]),
+  }
+  return { title: `${title}, ${a.blockName}`, subtitle: a.range, meta: a.project, size: 'a4', blocks, csv, footer: `${a.project}, ${title.toLowerCase()}`, landscape: true }
 }
 
 function ItemDialog({ section, pid, scheduleId, item, links, sceneOptions, categories, onClose, onSaved }: {
@@ -146,7 +151,7 @@ export function GearChecklist({ section, tabs }: { section: GearSection; tabs: R
   }, [current, sched.data, scenesQ.data, shotsQ.data])
   const categories = useMemo(() => [...info.categories, ...new Set(all.map((i) => i.category).filter((c) => c && !info.categories.includes(c)))], [info.categories, all])
   const pdfFile = `${fileSafe(b.project.name)}-${section}-gear-${fileSafe(current?.name ?? 'list')}`
-  const pdf = useReportDownload(pdfFile, () => buildReportPdf(gearReport({ project: b.project.name, section, blockName: current?.name ?? '', range: current ? formatRange(current.start_date, current.end_date) : '', items, links, scenes: sceneRows })))
+  const pdf = useReportDownload(pdfFile, () => buildReportBundle(gearReport({ project: b.project.name, section, blockName: current?.name ?? '', range: current ? formatRange(current.start_date, current.end_date) : '', items, links, scenes: sceneRows })))
   const outCount = items.filter((i) => i.out_done).length, inCount = items.filter((i) => i.in_done).length
   const title = section === 'camera' ? 'Camera' : 'Lighting and grip'
 
@@ -167,7 +172,7 @@ export function GearChecklist({ section, tabs }: { section: GearSection; tabs: R
       info={current ? <><span>{current.name}, {formatRange(current.start_date, current.end_date)}</span><span><b>{items.length}</b> {items.length === 1 ? 'item' : 'items'}</span><span>Out <b>{outCount}</b> / In <b>{inCount}</b></span></> : undefined}
       menu={[
         { label: 'Add item', icon: 'plus', hidden: !canEdit || !current, onClick: () => setOpen({ id: null }) },
-        { label: 'Download PDF', icon: 'download', hidden: !current || items.length === 0 || !canDownload(b, section), onClick: () => void pdf.go() },
+        { label: 'Download gear', icon: 'download', hidden: !current || items.length === 0 || !canDownload(b, section), onClick: () => void pdf.go() },
       ]}
       quick={<>{tabs}{current && schedules.length > 1 && (
         <select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Block" value={current.id} onChange={(e) => { setChosen(e.target.value); try { localStorage.setItem(SCHED_KEY + pid, e.target.value) } catch { /* private window */ } }}>

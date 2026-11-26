@@ -8,7 +8,7 @@ import { isOwnerOrAdmin, useScenes } from '../lib/project'
 import { revisionLabel } from '../lib/script'
 import { SECTIONS } from '../lib/sections'
 import { useReportDownload } from '../components/ReportButton'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { shotsReport } from '../lib/reports'
 import { STATUS_TEXT, canEditShotsFor, reorderChanges, shotLabel, sizeName, teamsIEdit, timeText, useShots, type Shot, type ShotStatus } from '../lib/shots'
 import { framePaths, mb, removeFolder, totalBytes, useFrames, useSignedUrls, type Frame } from '../lib/storyboard'
@@ -146,7 +146,7 @@ export default function Shots() {
     refresh()
   }
 
-  const pdf = useReportDownload(fileSafe(b.project.name) + '-shot-list', (size) => buildReportPdf(shotsReport({ project: b.project.name, size, scenes: scenesQ.data ?? [], shots, teams: b.teams })))
+  const pdf = useReportDownload(fileSafe(b.project.name) + '-shot-list', (size) => buildReportBundle(shotsReport({ project: b.project.name, size, scenes: scenesQ.data ?? [], shots, teams: b.teams })))
   const boardPdf = useReportDownload(fileSafe(b.project.name) + '-storyboard', () => buildStoryboardPdf({ scenes, bySceneId, frames, ratio, paths }))
   // The info bar shows facts only: the shot progress and, for the project owner and admins, the picture storage. Every action is in the hamburger.
   const info = (
@@ -167,7 +167,7 @@ export default function Shots() {
     </>
   )
   const menu: MenuItem[] = [
-    { label: 'Download shot list PDF', icon: 'download', hidden: !canDownload(b, 'shots'), disabled: total === 0 || pdf.busy, onClick: () => void pdf.go() },
+    { label: 'Download shots', icon: 'download', hidden: !canDownload(b, 'shots'), disabled: total === 0 || pdf.busy, onClick: () => void pdf.go() },
     { label: 'Download storyboard PDF', icon: 'download', hidden: !canDownload(b, 'shots'), disabled: total === 0 || boardPdf.busy, onClick: () => void boardPdf.go() },
     { label: 'Change picture size limit', icon: 'pencil', hidden: !isOwnerOrAdmin(b) || capEdit !== null, onClick: () => setCapEdit(String(capMb)) },
   ]

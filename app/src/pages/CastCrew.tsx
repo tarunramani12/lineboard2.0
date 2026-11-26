@@ -16,7 +16,7 @@ import { SECTIONS } from '../lib/sections'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { castCrewReport } from '../lib/reports'
 import { ImageProblem, compressImage } from '../lib/storyboard'
 import { supabase } from '../lib/supabase'
@@ -311,7 +311,7 @@ export default function CastCrew() {
     return new Map(all.map((s, i) => [s.id, s.display_number ?? String(i + 1)]))
   }, [scenesQ.data])
   const sceneText = useMemo(() => new Map([...sceneMap].map(([pidKey, ids]) => [pidKey, ids.map((x) => sceneLabelOf.get(x) ?? '').filter(Boolean)])), [sceneMap, sceneLabelOf])
-  const pdf = useReportDownload(fileSafe(b.project.name) + '-cast-and-crew', (size) => buildReportPdf(castCrewReport({ project: b.project.name, size, rows, contacts, withContacts: seeContacts, teams: b.teams, scenes: sceneText })))
+  const pdf = useReportDownload(fileSafe(b.project.name) + '-cast-and-crew', (size) => buildReportBundle(castCrewReport({ project: b.project.name, size, rows, contacts, withContacts: seeContacts, teams: b.teams, scenes: sceneText })))
 
 
   async function detect() {
@@ -350,7 +350,7 @@ export default function CastCrew() {
         menu={st.locked ? undefined : [
           { label: 'Add person', icon: 'plus', hidden: !canAdd, onClick: () => setOpen({ id: null }) },
           { label: 'Detect cast from the script', icon: 'users', hidden: !canAdd || show !== 'cast', onClick: () => void detect() },
-          { label: 'Download cast and crew PDF', icon: 'download', hidden: rows.length === 0 || !canDownload(b, 'cast'), onClick: () => void pdf.go() },
+          { label: 'Download cast and crew', icon: 'download', hidden: rows.length === 0 || !canDownload(b, 'cast'), onClick: () => void pdf.go() },
         ]}
         quick={<>
           <div className="lb-seg" role="group" aria-label="Show">

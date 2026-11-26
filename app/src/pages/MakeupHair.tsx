@@ -17,7 +17,7 @@ import {
 } from '../lib/makeupHair'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
 import { sceneChoices, scenesText } from '../lib/props'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { makeupHairReport } from '../lib/reports'
 import { SECTIONS } from '../lib/sections'
 import { ImageProblem, compressImage } from '../lib/storyboard'
@@ -287,7 +287,7 @@ export default function MakeupHair() {
   const shown = data.looks.filter((l) => !actor || lookPersonIds(data, l.id).includes(actor))
   const castShown = cast.filter((c) => data.looks.some((l) => lookPersonIds(data, l.id).includes(c.id)))
   const pdf = useReportDownload(`${fileSafe(b.project.name)}-makeup-and-hair`,
-    (size) => buildReportPdf(makeupHairReport({ project: b.project.name, size, data, people: crew, scenes: scenesQ.data ?? [] })))
+    (size) => buildReportBundle(makeupHairReport({ project: b.project.name, size, data, people: crew, scenes: scenesQ.data ?? [] })))
   const openLook = open?.id ? data.looks.find((l) => l.id === open.id) ?? null : null
   const close = () => { setOpen(null); if (sp.has('look')) { const n = new URLSearchParams(sp); n.delete('look'); setSp(n, { replace: true }) } }
 
@@ -311,7 +311,7 @@ export default function MakeupHair() {
         ) : undefined}
         menu={[
           { label: 'Add look', icon: 'plus', hidden: mine.length === 0, onClick: () => setOpen({ id: null }) },
-          { label: 'Download makeup and hair PDF', icon: 'download', hidden: data.looks.length === 0 || !canDownload(b, 'makeup'), onClick: () => void pdf.go() },
+          { label: 'Download makeup and hair', icon: 'download', hidden: data.looks.length === 0 || !canDownload(b, 'makeup'), onClick: () => void pdf.go() },
         ]} />
       {pdf.error && <p className="lb-error" role="alert">{pdf.error}</p>}
       {q.isLoading ? <p className="lb-caption" role="status">Loading</p> : data.looks.length === 0 ? (

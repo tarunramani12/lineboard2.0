@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
 import { isOwnerOrAdmin, type Bundle } from './project'
 import type { Stroke } from './storyboard'
+import type { PicGroup, ReportPic } from './reportPdf'
 
 export const LOC_BUCKET = 'locations'
 
@@ -140,4 +141,35 @@ export function locationNamesForScene(data: LocationsData | undefined, sceneId: 
   const names = data.locs.filter((l) => l.all_scenes || (data.scenes.get(l.id) ?? []).some((x) => x.scene_id === sceneId))
     .sort((a, b) => (a.id === first ? -1 : 0) - (b.id === first ? -1 : 0) || a.name.localeCompare(b.name))
   return names.map((l) => l.name)
+}
+
+
+/** The location photos for the PDF, one group per location (in the report's order): each photo is fetched, shrunk to about 900 px, and
+ *  drawn together with any pen marks, so the PDF shows what the screen shows. A photo that cannot be loaded is left out. */
+export async function locationPicGroups(data: LocationsData, order: Loc[]): Promise<PicGroup[]> {
+  const withPhotos = order.filter((l) => (data.photos.get(l.id) ?? []).length > 0)
+  const paths = withPhotos.flatMap((l) => (data.photos.get(l.id) ?? []).map((p) => p.path))
+  if (!paths.length) return []
+  const { data: signed, error } = await supabase.storage.from(LOC_BUCKET).createSignedUrls(paths, 600)
+  if (error) throw error
+  const url = new Map((signed ?? []).map((d) => [d.path ?? '', d.signedUrl ?? '']))
+  const { loadImage, paintFrame } = await import('./storyboard')
+  const one = async (p: LocPhoto): Promise<ReportPic | null> => {
+    try {
+      const im = await loadImage(url.get(p.path) ?? '')
+      const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight))
+      const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k))
+      const c = document.createElement('canvas'); c.width = w; c.height = h
+      paintFrame(c.getContext('2d')!, w, h, [{ img: im, w, h, opacity: 1, visible: true }], p.strokes ?? [])
+      return { dataUrl: c.toDataURL('image/jpeg', 0.78), w, h, caption: p.caption }
+    } catch { return null }
+  }
+  const out: PicGroup[] = []
+  for (const l of withPhotos) {
+    const photos = [...(data.photos.get(l.id) ?? [])].sort((a, b) => a.position - b.position)
+    const pics: ReportPic[] = []
+    for (let i = 0; i < photos.length; i += 4) pics.push(...(await Promise.all(photos.slice(i, i + 4).map(one))).filter((x): x is ReportPic => x !== null))
+    if (pics.length) out.push({ heading: `Photos: ${l.name}`, pics })
+  }
+  return out
 }

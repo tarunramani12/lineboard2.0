@@ -13,7 +13,7 @@ import { canDownload } from '../lib/downloads'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
 import { shotLabel, useShots } from '../lib/shots'
 import { sceneChoices } from '../lib/props'
-import { buildReportPdf, fileSafe, type Report } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe, type Report } from '../lib/reportPdf'
 import { SECTIONS } from '../lib/sections'
 import { newId, saveError, syncRows, type RowData } from '../lib/rowsSync'
 import { supabase } from '../lib/supabase'
@@ -57,7 +57,7 @@ const TAKE_COLS: ColDef[] = [
 const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', shot_id: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '' })
 const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])) }) as RowData
 
-function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[]): Report {
+function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[], shotName: (id: string | null) => string = () => ''): Report {
   const facts = [`Camera ${r.camera || '-'}`, r.roll && `Roll ${r.roll}`, r.body, r.codec, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `WB ${r.white_balance} K`, r.look_lut && `LUT ${r.look_lut}`].filter(Boolean).join('   ')
   const crew = [r.report_date && fmt(r.report_date)].filter(Boolean).join('   ')
   const cols = [['Scene', 14], ['Slate', 6], ['Take', 5], ['Lens', 7], ['T-stop', 6], ['Filter', 8], ['ND', 5], ['ISO', 6], ['Shutter', 7], ['WB', 6], ['TC in', 9], ['TC out', 9], ['Focus', 7], ['Snd', 6], ['OK', 4], ['NG', 4], ['Notes', 16]] as const
@@ -65,6 +65,11 @@ function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id
   return {
     title: 'Camera report', subtitle: [facts, crew, r.notes].filter(Boolean).join('\n'), meta: project, size: 'a4', landscape: true, footer: `${project}, camera report ${r.roll}`,
     blocks: [{ cols: cols.map(([label, w]) => ({ label, w })), empty: 'No takes yet.', rows: takes.map((t) => [sceneLabel(t.scene_id), t.slate, t.take, t.lens, t.t_stop, t.filter, t.nd, t.iso, t.shutter, t.white_balance, t.tc_in, t.tc_out, t.focus_distance, t.sound_roll, t.circled ? 'X' : '', t.no_good ? 'X' : '', t.notes]) }],
+    // the roll's facts come first on every row, so the sheet reads as one table
+    csv: {
+      head: ['Roll', 'Camera', 'Date', 'Camera body', 'Codec', 'Frame rate', 'Look or LUT', 'Scene', 'Shot', 'Slate', 'Take', 'Lens', 'T-stop', 'Filter', 'ND', 'ISO', 'Shutter', 'White balance', 'Timecode in', 'Timecode out', 'Focus distance', 'Sound roll', 'OK', 'No good', 'Notes'],
+      rows: takes.map((t) => [r.roll, r.camera, r.report_date ?? '', r.body, r.codec, r.frame_rate, r.look_lut, sceneLabel(t.scene_id), shotName(t.shot_id), t.slate, t.take, t.lens, t.t_stop, t.filter, t.nd, t.iso, t.shutter, t.white_balance, t.tc_in, t.tc_out, t.focus_distance, t.sound_roll, t.circled ? 'Yes' : '', t.no_good ? 'Yes' : '', t.notes]),
+    },
   }
 }
 
@@ -102,6 +107,15 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
     if (!sc) return []
     const si = (scenesAll ?? []).filter((x) => x.status === 'active').findIndex((x) => x.id === sc.id)
     return (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).map((x, n) => ({ id: x.id, label: shotLabel(sc, si, n + 1) }))
+  }
+  // the shot of a take by id, numbered like in the Shots section (for the spreadsheet)
+  const shotNameOf = (id: string | null) => {
+    if (!id) return ''
+    const sh = (shotsQ.data ?? []).find((x) => x.id === id)
+    const sc = (scenesAll ?? []).find((x) => x.id === sh?.scene_id)
+    if (!sh || !sc) return ''
+    const si = (scenesAll ?? []).filter((x) => x.status === 'active').findIndex((x) => x.id === sc.id)
+    return shotLabel(sc, si, (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).findIndex((x) => x.id === id) + 1)
   }
   const rowsRef = useRef(rows), fRef = useRef(f)
   const dirty = useRef(new Set<string>()), gone = useRef(new Set<string>()), headDirty = useRef(false)
@@ -151,7 +165,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
   const plus = () => (rows.length === 0 ? addRow('new') : setAsking((a) => !a))
 
   const pdf = useReportDownload(`${fileSafe(b.project.name)}-camera-report-${fileSafe(f.roll || 'roll')}`,
-    () => buildReportPdf(reportPdf(b.project.name, { ...report, ...f, report_date: f.report_date || null }, rows as unknown as Take[], sceneOptions)))
+    () => buildReportBundle(reportPdf(b.project.name, { ...report, ...f, report_date: f.report_date || null }, rows as unknown as Take[], sceneOptions, shotNameOf)))
   async function deleteRoll() {
     const { data, error: e } = await supabase.from('camera_reports').delete().eq('id', report.id).select('id')
     if (e) { setError(saveError(e)); return }
@@ -167,7 +181,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
       <PageHeader title="Camera" info={<><span>Roll <b>{f.roll || '–'}</b>, camera <b>{f.camera || '–'}</b></span><span><b>{rows.length}</b> {rows.length === 1 ? 'take' : 'takes'}, <b>{rows.filter((r) => r.circled).length}</b> OK</span><span>{state === 'saving' ? 'Saving' : state === 'error' ? 'Not saved' : 'Saved'}</span></>}
         menu={[
           { label: 'New roll', icon: 'plus', hidden: !canEdit, onClick: () => { void flush().then(onNewRoll) } },
-          { label: 'Download PDF', icon: 'download', hidden: !canDownload(b, 'camera'), onClick: () => void pdf.go() },
+          { label: 'Download roll', icon: 'download', hidden: !canDownload(b, 'camera'), onClick: () => void pdf.go() },
           { label: 'Delete this roll', icon: 'trash', hidden: !canEdit, onClick: () => setConfirmDelete(true) },
         ]}
         quick={<>{tabs}<select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Roll" value={report.id} onChange={(e) => { void flush().then(() => onPick(e.target.value)) }}>
@@ -273,6 +287,10 @@ function testPdf(project: string, t: CameraTest, clips: TestClip[]): Report {
   return {
     title: 'Camera test', subtitle: [facts, `Tests: ${t.test_types.join(', ') || 'none ticked'}`, set, `Overall: ${RESULT_LABEL[t.result]}`, t.notes].filter(Boolean).join('\n'), meta: project, size: 'a4', footer: `${project}, camera test`,
     blocks: [{ cols: [{ label: 'Clip', w: 8 }, { label: 'Lens', w: 8 }, { label: 'T-stop', w: 7 }, { label: 'ND', w: 6 }, { label: 'Subject / chart', w: 24 }, { label: 'Result', w: 9 }, { label: 'Notes', w: 20 }], empty: 'No clips yet.', rows: clips.map((c) => [c.clip, c.lens, c.t_stop, c.nd, c.subject, RESULT_LABEL[c.result], c.notes]) }],
+    csv: {
+      head: ['Camera', 'Camera body', 'Test date', 'Venue', 'Tested by', 'Tests', 'Overall result', 'Clip', 'Lens', 'T-stop', 'ND', 'Subject or chart', 'Clip result', 'Notes'],
+      rows: clips.map((c) => [t.camera, t.body, t.test_date ?? '', t.venue, t.tested_by, t.test_types.join('; '), RESULT_LABEL[t.result], c.clip, c.lens, c.t_stop, c.nd, c.subject, RESULT_LABEL[c.result], c.notes]),
+    },
   }
 }
 
@@ -290,7 +308,7 @@ function TestDialog({ pid, test, clips, onClose, onSaved }: { pid: string; test:
   const [confirm, setConfirm] = useState(false)
   const dis = !editable || busy
   const up = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
-  const pdf = useReportDownload(`${fileSafe(b.project.name)}-camera-test-${fileSafe(f.camera || 'camera')}`, () => buildReportPdf(testPdf(b.project.name, { ...(test as CameraTest), ...f, test_date: f.test_date || null, test_types: types, result: f.result as CameraTest['result'] }, rows as unknown as TestClip[])))
+  const pdf = useReportDownload(`${fileSafe(b.project.name)}-camera-test-${fileSafe(f.camera || 'camera')}`, () => buildReportBundle(testPdf(b.project.name, { ...(test as CameraTest), ...f, test_date: f.test_date || null, test_types: types, result: f.result as CameraTest['result'] }, rows as unknown as TestClip[])))
   const field = (id: string, text: string, k: keyof typeof f, o: { type?: string; max?: number } = {}) => (
     <div className="lb-field"><label htmlFor={id}>{text}</label><input id={id} type={o.type} className="lb-input" value={f[k]} maxLength={o.max ?? 80} disabled={dis} onChange={(e) => up(k, e.target.value)} /></div>
   )
@@ -351,7 +369,7 @@ function TestDialog({ pid, test, clips, onClose, onSaved }: { pid: string; test:
       <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
         <span className="lb-row">
           {test && editable && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirm ? void remove() : setConfirm(true))}>{confirm ? 'Really delete this test' : 'Delete'}</button>}
-          {canDownload(b, 'camera') && <button className="lb-btn" disabled={busy || pdf.busy} onClick={() => void pdf.go()}><Icon name="download" /> PDF</button>}
+          {canDownload(b, 'camera') && <button className="lb-btn" disabled={busy || pdf.busy} onClick={() => void pdf.go()}><Icon name="download" /> Download</button>}
         </span>
         <span className="lb-row">{editable && <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : test ? 'Save' : 'Add'}</button>}</span>
       </div>

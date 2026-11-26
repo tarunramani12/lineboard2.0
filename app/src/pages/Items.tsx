@@ -14,7 +14,7 @@ import { SECTIONS } from '../lib/sections'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { itemsReport } from '../lib/reports'
 import { supabase } from '../lib/supabase'
 
@@ -145,7 +145,7 @@ export default function ItemsPage() {
   const defaultTeam = (own ?? mine.find((t) => t.role_tag === 'camera') ?? mine[0])?.id ?? ''
 
   const pdf = useReportDownload(current ? `${fileSafe(b.project.name)}-${info.path}-${fileSafe(current.name)}` : 'list',
-    (size) => current ? buildReportPdf(itemsReport({ project: b.project.name, size, kind: 'equipment', schedule: current, items, costs: null, teams: b.teams, links, scenes: scenesQ.data ?? [] })) : Promise.reject(new Error('No schedule yet.')))
+    (size) => current ? buildReportBundle(itemsReport({ project: b.project.name, size, kind: 'equipment', schedule: current, items, costs: null, teams: b.teams, links, scenes: scenesQ.data ?? [] })) : Promise.reject(new Error('No schedule yet.')))
   if (st.locked) {
     return (
       <>
@@ -178,7 +178,7 @@ export default function ItemsPage() {
         info={current ? <><span>{current.name}, {formatRange(current.start_date, current.end_date)}</span><span><b>{items.length}</b> {items.length === 1 ? 'item' : 'items'}</span></> : undefined}
         menu={st.locked || !current ? undefined : [
           { label: 'Add gear', icon: 'plus', hidden: mine.length === 0, onClick: () => setOpen({ id: null }) },
-          { label: 'Download gear PDF', icon: 'download', hidden: items.length === 0 || !canDownload(b, 'gear'), onClick: () => void pdf.go() },
+          { label: 'Download gear', icon: 'download', hidden: items.length === 0 || !canDownload(b, 'gear'), onClick: () => void pdf.go() },
         ]}
         quick={current && schedules.length > 1 ? (
           <select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Block" value={current.id} onChange={(e) => choose(e.target.value)}>

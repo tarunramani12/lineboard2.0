@@ -12,7 +12,7 @@ import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { friendlyError } from '../lib/errors'
 import { locationNamesForScene, useLocations } from '../lib/locations'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { breakdownReport } from '../lib/reports'
 import { matchScene } from '../lib/sceneSearch'
 import { SECTIONS } from '../lib/sections'
@@ -104,7 +104,7 @@ export default function Breakdown() {
   const locationOf = (id: string) => locationNamesForScene(locQ.data, id)
   const castOf = (id: string) => castNamesForScene(crewQ.data?.rows ?? [], crewQ.data?.scenes ?? new Map(), id)
   const pdf = useReportDownload(fileSafe(b.project.name) + '-breakdown',
-    (size) => buildReportPdf(breakdownReport({ project: b.project.name, size, scenes: scenesQ.data ?? [], forms, locationOf, castOf })))
+    (size) => buildReportBundle(breakdownReport({ project: b.project.name, size, scenes: scenesQ.data ?? [], forms, locationOf, castOf })))
   const shown = scenes.filter((s) => matchScene(find.q, { number: s.display_number ?? (scenesQ.data ?? []).indexOf(s) + 1, heading: s.heading }))
 
   if (st.locked) {
@@ -119,7 +119,7 @@ export default function Breakdown() {
     <>
       <PageHeader title="Breakdown"
         info={<span><b>{scenes.length}</b> {scenes.length === 1 ? 'scene' : 'scenes'}{editable ? ', tap a scene to write its sheet' : ', read only'}</span>}
-        menu={[{ label: 'Download breakdown PDF', icon: 'download', hidden: scenes.length === 0 || !canDownload(b, 'breakdown'), onClick: () => void pdf.go() }]}
+        menu={[{ label: 'Download breakdown', icon: 'download', hidden: scenes.length === 0 || !canDownload(b, 'breakdown'), onClick: () => void pdf.go() }]}
         quick={scenes.length > 0 ? (openId ? <button className="lb-btn" onClick={() => setSp({})}>All scenes</button> : <SceneFind find={find} shown={shown.length} />) : undefined} />
       {pdf.error && <p className="lb-error" role="alert">{pdf.error}</p>}
       {error && <p className="lb-error" role="alert">{error}</p>}

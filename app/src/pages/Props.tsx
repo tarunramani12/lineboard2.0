@@ -10,7 +10,7 @@ import { useReportDownload } from '../components/ReportButton'
 import { friendlyError } from '../lib/errors'
 import { canEditPropsFor, sceneChoices, scenesText, teamsIEditProps, useProps, type Prop } from '../lib/props'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { propsReport } from '../lib/reports'
 import { SECTIONS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
@@ -112,7 +112,7 @@ export default function PropsPage() {
   const sceneOptions = useMemo(() => sceneChoices(scenesQ.data ?? []), [scenesQ.data])
   const defaultTeam = (mine.find((t) => t.role_tag === 'art') ?? mine[0])?.id ?? ''
   const pdf = useReportDownload(`${fileSafe(b.project.name)}-props`,
-    (size) => buildReportPdf(propsReport({ project: b.project.name, size, props, links, scenes: scenesQ.data ?? [], teams: b.teams })))
+    (size) => buildReportBundle(propsReport({ project: b.project.name, size, props, links, scenes: scenesQ.data ?? [], teams: b.teams })))
   const openProp = open?.id ? props.find((p) => p.id === open.id) ?? null : null
   const total = props.reduce((n, p) => n + p.quantity, 0)
 
@@ -130,7 +130,7 @@ export default function PropsPage() {
         info={<span><b>{props.length}</b> {props.length === 1 ? 'prop' : 'props'}, {total} in all</span>}
         menu={[
           { label: 'Add prop', icon: 'plus', hidden: mine.length === 0, onClick: () => setOpen({ id: null }) },
-          { label: 'Download props PDF', icon: 'download', hidden: props.length === 0 || !canDownload(b, 'props'), onClick: () => void pdf.go() },
+          { label: 'Download props', icon: 'download', hidden: props.length === 0 || !canDownload(b, 'props'), onClick: () => void pdf.go() },
         ]} />
       {pdf.error && <p className="lb-error" role="alert">{pdf.error}</p>}
       {q.isLoading ? <p className="lb-caption" role="status">Loading</p> : props.length === 0 ? (

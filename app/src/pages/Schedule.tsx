@@ -22,7 +22,7 @@ import { blockedOn, useLocations } from '../lib/locations'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { scheduleReport } from '../lib/reports'
 import type { Scene } from '../lib/types'
 
@@ -202,7 +202,7 @@ export default function SchedulePage() {
     const data = await fetchProgress(pid)
     return progressPdf(buildProgressInput({ project: b.project.name, data, schedules, days: data0Days, scenes: active.map((x) => ({ id: x.id, sort_order: x.sort_order, heading: x.heading, display_number: x.display_number })), scheduleId: sched!.id }))
   })
-  const pdf = useReportDownload(sched ? `${fileSafe(b.project.name)}-schedule-${fileSafe(sched.name)}` : 'schedule', (size) => sched ? (buildReportPdf(scheduleReport({ project: b.project.name, size, schedule: sched, days, placements, shotPlacements: shotPl, shots: allShots, scenes: scenesQ.data ?? [], castOf: (s) => sceneInfo(s).names, pagesOf: (s) => { const p = sceneInfo(s).pages; return p ? eighthsLabel(p) : '' } }))) : Promise.reject(new Error('No schedule yet.')))
+  const pdf = useReportDownload(sched ? `${fileSafe(b.project.name)}-schedule-${fileSafe(sched.name)}` : 'schedule', (size) => sched ? (buildReportBundle(scheduleReport({ project: b.project.name, size, schedule: sched, days, placements, shotPlacements: shotPl, shots: allShots, scenes: scenesQ.data ?? [], castOf: (s) => sceneInfo(s).names, pagesOf: (s) => { const p = sceneInfo(s).pages; return p ? eighthsLabel(p) : '' } }))) : Promise.reject(new Error('No schedule yet.')))
   if (st.locked) {
     return (
       <>
@@ -381,7 +381,7 @@ export default function SchedulePage() {
           { label: 'Edit block', icon: 'pencil', hidden: !(editor && sched), onClick: () => setDialog('edit') },
           { label: locked ? 'Unlock block' : 'Lock block', icon: locked ? 'unlock' : 'lock', hidden: !(canEditAny && sched), onClick: () => setDialog('lock') },
           { label: 'Download progress report', icon: 'download', hidden: !sched || !canDownload(b, 'schedule') || wrappedHere === 0, disabled: progPdf.busy, onClick: () => void progPdf.go() },
-          { label: 'Download block PDF', icon: 'download', hidden: !sched || !canDownload(b, 'schedule'), disabled: pdf.busy, onClick: () => void pdf.go() },
+          { label: 'Download block', icon: 'download', hidden: !sched || !canDownload(b, 'schedule'), disabled: pdf.busy, onClick: () => void pdf.go() },
         ]}
         quick={schedules.length > 1 ? (
           <select className="lb-input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Block" value={sched?.id ?? ''} onChange={(e) => choose(e.target.value)}>

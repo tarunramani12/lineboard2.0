@@ -1513,10 +1513,10 @@ select.lb-cell { background-image: var(--sel-chev); background-position: right 6
 select.lb-cell:disabled { background-image: none; padding-right: 8px; }
 
 /* The lock button (LockButton): tinted glass. Locked is green, unlocked is red, white padlock (the call sheet lock chip uses the same colours). */
-.lb-btn.lb-lockicon, .lb-header .lb-btn.lb-lockicon { --lk: var(--red-solid); color: #fff; border: 1px solid rgba(255,255,255,.5); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px rgba(0,0,0,.14), 0 6px 14px color-mix(in srgb, var(--lk) 40%, transparent);
-  background: linear-gradient(155deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 52%), color-mix(in srgb, var(--lk) 80%, transparent);
+.lb-btn.lb-lockicon, .lb-header .lb-btn.lb-lockicon { --lk: color-mix(in srgb, var(--red) 88%, #000); --lk-a: 93%; color: #fff; border: 1px solid rgba(255,255,255,.5); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px rgba(0,0,0,.14), 0 6px 14px color-mix(in srgb, var(--lk) 40%, transparent);
+  background: linear-gradient(155deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 52%), color-mix(in srgb, var(--lk) var(--lk-a, 80%), transparent);
   -webkit-backdrop-filter: blur(14px) saturate(190%); backdrop-filter: blur(14px) saturate(190%); }
-.lb-btn.lb-lockicon[aria-pressed="true"], .lb-header .lb-btn.lb-lockicon[aria-pressed="true"] { --lk: var(--green-solid); }
+.lb-btn.lb-lockicon[aria-pressed="true"], .lb-header .lb-btn.lb-lockicon[aria-pressed="true"] { --lk: var(--green-solid); --lk-a: 80%; }
 .lb-btn.lb-lockicon .lb-icon { stroke-width: 2.6; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
 @media (hover: hover) { .lb-btn.lb-lockicon:not(:disabled):hover { filter: brightness(1.1) saturate(1.1); } }
 

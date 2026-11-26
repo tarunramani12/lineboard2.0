@@ -11,14 +11,14 @@ import { isOwnerOrAdmin, levelFor, useScenes } from '../lib/project'
 import { useReportDownload } from '../components/ReportButton'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { buildReportPdf, fileSafe } from '../lib/reportPdf'
+import { buildReportBundle, fileSafe } from '../lib/reportPdf'
 import { locationsReport } from '../lib/reports'
 import { SECTIONS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
 import { MET_CREDIT, useWeather, withinForecast } from '../lib/weather'
 import {
   KIND_DEFAULTS, PICKABLE, STATUSES, STATUS_LABEL, canSeeLocationContacts, googleMapsUrl, openInMapsUrl, removeLocationFolder,
-  searchAddress, useLocationUrls, useLocations, type Found, type Loc, type LocContact, type LocLink, type LocStatus, type LocationsData, type PermitStatus,
+  locationPicGroups, searchAddress, useLocationUrls, useLocations, type Found, type Loc, type LocContact, type LocLink, type LocStatus, type LocationsData, type PermitStatus,
 } from '../lib/locations'
 
 const LocationMap = lazy(() => import('../components/LocationMap'))
@@ -290,7 +290,11 @@ export default function Locations() {
   const scenesQ = useScenes(pid)
   const coverPaths = useMemo(() => (data?.locs ?? []).map((l) => data?.photos.get(l.id)?.[0]?.path).filter((x): x is string => Boolean(x)), [data])
   const coverUrls = useLocationUrls(coverPaths)
-  const makePdf = (size: 'a4' | 'letter') => buildReportPdf(locationsReport({ project: b.project.name, size, data: data!, scenes: scenesQ.data ?? [], withContacts: seeContacts }))
+  const makePdf = async (size: 'a4' | 'letter') => {
+    const d = data!
+    const order = STATUSES.flatMap((s) => d.locs.filter((l) => l.status === s))   // the same order as the lists in the PDF
+    return buildReportBundle(locationsReport({ project: b.project.name, size, data: d, scenes: scenesQ.data ?? [], withContacts: seeContacts, pictures: await locationPicGroups(d, order) }))
+  }
   const pdf = useReportDownload(fileSafe(b.project.name) + '-locations', makePdf)
 
   if (st.locked) {
@@ -314,7 +318,7 @@ export default function Locations() {
         info={<><span><b>{locs.length}</b> {locs.length === 1 ? 'location' : 'locations'}</span><span><b>{counts('locked')}</b> locked</span></>}
         menu={st.locked ? undefined : [
           { label: 'Add location', icon: 'plus', hidden: !canEdit, onClick: () => setOpen({ id: null }) },
-          { label: 'Download locations PDF', icon: 'download', hidden: !(data && data.locs.length > 0) || !canDownload(b, 'locations'), onClick: () => void pdf.go() },
+          { label: 'Download locations', icon: 'download', hidden: !(data && data.locs.length > 0) || !canDownload(b, 'locations'), onClick: () => void pdf.go() },
         ]}
         quick={<>
           <div className="lb-seg lb-seg--scroll" role="group" aria-label="Status">

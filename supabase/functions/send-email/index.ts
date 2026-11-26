@@ -28,10 +28,10 @@ function compose(r: Row): { subject: string; text: string } {
       }
     case 'call_sheet': {
       const files = (p.files ?? []) as { day: number; date: string; rev: number; locked: boolean }[]
-      const lines = files.map((f) => `- Shoot day ${f.day}, ${f.date}, revision ${f.rev}, ${f.locked ? 'locked' : 'NOT locked'}`).join('\n')
+      const lines = files.map((f) => `- Shoot day ${f.day}, ${f.date}`).join('\n')
       return {
         subject: `Call sheets: ${p.block} (${p.project})`,
-        text: `${p.sender} sent you the call sheets of ${p.block} for ${p.project}. They are attached as PDF files.\n\n${lines}\n${p.unlocked > 0 ? `\nNote: ${p.unlocked} of these call sheets were not locked when they were sent, so they may still change.\n` : ''}\nThe newest versions are always in LineBoard:\n${APP}\n`,
+        text: `${p.sender} sent you the call sheets of ${p.block} for ${p.project}. They are attached as PDF files.\n\n${lines}\n\nThe newest versions are always in LineBoard:\n${APP}\n`,
       }
     }
     case 'test':
@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
             if (de || !blob) throw new Error(`PDF missing: ${f.path}`)
             content = encodeBase64(new Uint8Array(await blob.arrayBuffer())); pdfCache.set(f.path, content)
           }
-          attachments.push({ filename: `call-sheet-day-${f.day}-rev-${f.rev}.pdf`, content })
+          attachments.push({ filename: `call-sheet-day-${f.day}.pdf`, content })
         }
       } catch (e) {
         await db.rpc('finish_outbox', { oid: r.id, success: false, provider: null, err: String(e).slice(0, 200) }); failed++

@@ -10,14 +10,14 @@ import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeup
 import { callSheetPdf } from '../lib/callsheetPdf'
 import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
 import { platformMapsUrl, useLocations } from '../lib/locations'
-import { MET_CREDIT, useDayWeather } from '../lib/weather'
+import { MET_CREDIT, fetchWeather, useDayWeather, withinForecast } from '../lib/weather'
 import {
-  NO_DIFF, buildLocations, buildSnapshot, canEditSheets, cleanTimes, diffCount, diffSnapshots, useCallSheets, type CallTimes, type SheetDiff, type SheetRevision, type SheetSnapshot,
+  buildLocations, buildSnapshot, canEditSheets, cleanTimes, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
 } from '../lib/callsheets'
 import { friendlyError } from '../lib/errors'
 import { estimateLines } from '../lib/fountain'
 import { levelFor, useScenes } from '../lib/project'
-import { dayEntries, eighthsLabel, eighthsOf, formatDate, formatRange, shotDayId, useScheduleData } from '../lib/schedule'
+import { dayEntries, eighthsLabel, eighthsOf, formatDate, formatRange, shotDayId, useScheduleData, type ShootDay } from '../lib/schedule'
 import { useSceneTexts } from '../lib/script'
 import { SECTIONS } from '../lib/sections'
 import { STATUS_TEXT, canChangeStatus, shotLabel, sizeName, useShots, type ShotStatus } from '../lib/shots'
@@ -27,8 +27,11 @@ const errText = (e: unknown) => (e instanceof Error && !('code' in e) ? e.messag
 const KEY = 'lineboard.callsheets.schedule.'
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
-function Mark({ diff, k }: { diff: SheetDiff; k: string }) {
-  return diff.changed.has(k) ? <span className="lb-chg" title="Changed since the previous revision">Changed</span> : null
+/** The one state of a call sheet: Not started, Editing (unlocked), Locked (ready to publish) or Published. */
+function SheetState({ sheet }: { sheet: { locked: boolean; rev_no: number } | undefined }) {
+  if (!sheet) return <Badge kind="omitted">Not started</Badge>
+  if (sheet.rev_no > 0) return <Badge kind="locked">Published</Badge>
+  return sheet.locked ? <Badge kind="plain">Locked, ready to publish</Badge> : <Badge kind="stale">Editing</Badge>
 }
 
 export default function CallSheetsPage() {
@@ -60,12 +63,10 @@ export default function CallSheetsPage() {
   const current = schedules.find((s) => s.id === (dayRow?.schedule_id ?? chosen)) ?? schedules[0]
   const days = useMemo(() => (sched.data?.days ?? []).filter((d) => d.schedule_id === current?.id), [sched.data, current?.id])
   const day = days.find((d) => d.id === dayId)
-  const [view, setView] = useState<'live' | number>('live')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState('')
   const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; call_times: CallTimes } | null>(null)
-  useEffect(() => { setView('live'); setEdit(null); setError(null) }, [dayId])
+  useEffect(() => { setEdit(null); setError(null) }, [dayId])
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }) }
   function choose(id: string) { setChosen(id); try { localStorage.setItem(KEY + pid, id) } catch { /* private window */ } }
 
@@ -93,21 +94,44 @@ export default function CallSheetsPage() {
   }, [day, sched.data, shotsQ.data, active])
   const locBase = useMemo(() => buildLocations(dayScenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: day?.location_id ?? null }), [dayScenes, locQ.data, day?.location_id])
   const weather = useDayWeather(locBase.locations.map((l) => { const x = locQ.data?.locs.find((y) => y.id === l.id); return { id: l.id, lat: x?.lat ?? null, lng: x?.lng ?? null } }), day?.day_date)
-  const live: SheetSnapshot | null = useMemo(() => {
-    if (!day || !current) return null
-    const entries = dayEntries(day.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? [])
-    const scenes = dayScenes
-    const blocks = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: day.location_id ?? null, weatherOf: (l) => weather.get(l.id) ?? '' })
-    const partialOf = (s: { id: string }) => { const e = entries.find((x) => x.scene_id === s.id); const all = (shotsQ.data ?? []).filter((x) => x.scene_id === s.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
+  /** The copy of one shoot day's call sheet from everything it is built from. `weatherOf` gives a location's forecast line. */
+  const buildFor = (d: ShootDay, weatherOf: (id: string) => string): SheetSnapshot | null => {
+    if (!current) return null
+    const dsheet = sheetsQ.data?.sheets.get(d.id), dd = dsheet ? sheetsQ.data?.drafts.get(dsheet.id) : undefined
+    const entries = dayEntries(d.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? [])
+    const scenes = entries.map((e) => active.find((x) => x.id === e.scene_id)).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    const blocks = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: d.location_id ?? null, weatherOf: (l) => weatherOf(l.id) })
+    const partialOf = (x: { id: string }) => { const e = entries.find((y) => y.scene_id === x.id); const all = (shotsQ.data ?? []).filter((y) => y.scene_id === x.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
     const rows = crewQ.data?.rows ?? []
     return buildSnapshot({
-      project: b.project.name, schedule: current.name, days, day, draft: { general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} },
+      project: b.project.name, schedule: current.name, days, day: d, draft: { general_call: dd?.general_call ?? '', hospital: dd?.hospital ?? '', notes: dd?.notes ?? '', call_times: dd?.call_times ?? {} },
       scenes, sceneInfo, partialOf, castRows: rows.filter((r) => r.kind === 'cast'), crewRows: rows.filter((r) => r.kind === 'crew'), sceneLabel: lab,
       locations: blocks.locations, locationOfScene: blocks.locationOfScene,
       looksOf: (personId, sceneIds) => (looksQ.data ? looksOfPersonInScenes(looksQ.data, personId, sceneIds).map((l) => l.name).join(', ') : ''),
     })
+  }
+  const live: SheetSnapshot | null = useMemo(() => (day ? buildFor(day, (id) => weather.get(id) ?? '') : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, looksQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather])
+    [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, looksQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather, sheetsQ.data])
+
+  /** Publish every locked sheet of the block that is not published yet, each with its own forecast. */
+  async function publishAll() {
+    const todo = days.filter((d) => { const sh = sheetsQ.data?.sheets.get(d.id); return sh && sh.locked && sh.rev_no === 0 })
+    for (const d of todo) {
+      const sh = sheetsQ.data!.sheets.get(d.id)!
+      const scenes = dayEntries(d.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? []).map((e) => active.find((x) => x.id === e.scene_id)).filter((x): x is NonNullable<typeof x> => Boolean(x))
+      const base = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: d.location_id ?? null })
+      const wm = new Map<string, string>()
+      await Promise.all(base.locations.map(async (l) => {
+        const x = locQ.data?.locs.find((y) => y.id === l.id)
+        if (x?.lat != null && x?.lng != null && withinForecast(d.day_date)) { try { wm.set(l.id, (await fetchWeather(x.lat, x.lng, d.day_date)).summary) } catch { /* no forecast line */ } }
+      }))
+      const snap = buildFor(d, (id) => wm.get(id) ?? '')
+      const { error: e } = await supabase.rpc('publish_call_sheet', { sid: sh.id, snap, note_in: '' })
+      if (e) throw e
+    }
+    refresh()
+  }
 
   /** The look an actor has on this day and the make-up time it needs, shown beside the make-up time field. */
   const needHint = (personId: string) => {
@@ -136,7 +160,7 @@ export default function CallSheetsPage() {
           ) : undefined} />
         {!b.project.script_locked && editor && <Banner lead="The script is not locked.">Scene numbers can still change. Lock the script before you publish, so the sheet and the scenes agree.</Banner>}
         {editor && current && sheetsQ.data && (
-          <CallSheetSend pid={pid} block={{ id: current.id, name: current.name }} days={days} sheets={sheetsQ.data.sheets} revisions={sheetsQ.data.revisions} nameOf={nameOf} refresh={refresh} />
+          <CallSheetSend pid={pid} block={{ id: current.id, name: current.name }} days={days} sheets={sheetsQ.data.sheets} revisions={sheetsQ.data.revisions} nameOf={nameOf} refresh={refresh} publishAll={publishAll} />
         )}
         {sched.isLoading || sheetsQ.isLoading ? <p className="lb-caption" role="status">Loading</p> : !current ? (
           <EmptyState title="No block yet" action={<Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link>}>A call sheet is made for a shoot day. Create a block and add shoot days first.</EmptyState>
@@ -145,7 +169,7 @@ export default function CallSheetsPage() {
         ) : (
           <div className="lb-stack">
             {visible.map((d) => {
-              const i = days.indexOf(d); const s = published(d.id); const rv = s ? sheetsQ.data?.revisions.get(s.id) : undefined
+              const i = days.indexOf(d); const s = published(d.id)
               const n = sceneIdsOfDay(d.id).length
               return (
                 <div key={d.id} className="lb-card lb-csday">
@@ -155,11 +179,11 @@ export default function CallSheetsPage() {
                       <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}</span>
                     </span>
                     <span className="lb-row">
-                      {!s ? <Badge kind="omitted">Not started</Badge> : s.rev_no === 0 ? <Badge kind="stale">Draft</Badge> : <Badge kind="revised">Revision {s.rev_no}</Badge>}
-                      {s && s.rev_no > 0 && <span className="lb-caption">sent {when(s.published_at)}{rv?.length ? '' : ''}</span>}
+                      <SheetState sheet={s} />
+                      {s && s.rev_no > 0 && <span className="lb-caption">published {when(s.published_at)}</span>}
                     </span>
                   </button>
-                  {editor && s && <LockToggle sheetId={s.id} locked={s.locked} refresh={refresh} onError={setError} />}
+                  {editor && s && <LockToggle sheetId={s.id} locked={s.locked} published={s.rev_no > 0} refresh={refresh} onError={setError} />}
                 </div>
               )
             })}
@@ -170,11 +194,8 @@ export default function CallSheetsPage() {
   }
 
   // ---- one call sheet
-  const showing: SheetSnapshot | null = view === 'live' ? (editor ? live : latest?.snapshot ?? null) : revs.find((r) => r.rev_no === view)?.snapshot ?? null
-  const shownRev = view === 'live' ? (editor ? null : latest ?? null) : revs.find((r) => r.rev_no === view) ?? null
-  const prevSnap = view === 'live' ? latest?.snapshot : revs.find((r) => r.rev_no === (view as number) - 1)?.snapshot
-  const diff = !showing ? NO_DIFF : view === 'live' && !editor ? diffSnapshots(revs[revs.length - 2]?.snapshot, showing) : diffSnapshots(view === 'live' ? latest?.snapshot : prevSnap, showing)
-  const unpublished = editor && live && latest ? diffCount(diffSnapshots(latest.snapshot, live)) : 0
+  const published = Boolean(sheet && sheet.rev_no > 0 && latest)
+  const showing: SheetSnapshot | null = published ? latest!.snapshot : editor ? live : null
   const dayShots = (shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === day.id)
   const counts = { planned: 0, done: 0, dropped: 0 }
   for (const x of dayShots) counts[x.status]++
@@ -203,17 +224,16 @@ export default function CallSheetsPage() {
     if (!sheet || !live) return
     setBusy(true); setError(null)
     try {
-      const { error: e } = await supabase.rpc('publish_call_sheet', { sid: sheet.id, snap: live, note_in: note.trim() })
+      const { error: e } = await supabase.rpc('publish_call_sheet', { sid: sheet.id, snap: live, note_in: '' })
       if (e) throw e
-      setNote(''); refresh()
+      refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
   async function pdf(size: 'a4') {
     if (!showing) return
     setBusy(true); setError(null)
     try {
-      const rev = shownRev ?? (view === 'live' ? null : null)
-      const blob = await callSheetPdf(showing, { size, rev: rev?.rev_no ?? sheet?.rev_no ?? 0, sentBy: nameOf(rev?.published_by ?? sheet?.published_by ?? null), sentAt: rev?.published_at ?? sheet?.published_at ?? null, diff, draft: !rev && !(view === 'live' && !editor) , locked: Boolean(sheet?.locked) })
+      const blob = await callSheetPdf(showing, { size, sentBy: nameOf(sheet?.published_by ?? null), sentAt: sheet?.published_at ?? null, draft: !published, locked: Boolean(sheet?.locked) })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       a.href = url; a.download = `call-sheet-day-${dayNo}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000)
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
@@ -223,17 +243,10 @@ export default function CallSheetsPage() {
   return (
     <>
       <PageHeader title="Call sheets"
-        info={sheet && s ? <><span>Shoot day <b>{s.day_no}</b> of {s.day_count}, {formatDate(s.date, true)}</span>{shownRev ? <Badge kind="revised">Revision {shownRev.rev_no}</Badge> : <Badge kind="stale">{editor ? (latest ? 'Working copy' : 'Draft') : 'Draft'}</Badge>}</> : undefined}
+        info={sheet && s ? <><span>Shoot day <b>{s.day_no}</b> of {s.day_count}, {formatDate(s.date, true)}</span><SheetState sheet={sheet} /></> : undefined}
         menu={sheet && s && canDownload(b, 'callsheet') ? [{ label: 'Download PDF', icon: 'download', disabled: busy, onClick: () => void pdf('a4') }] : undefined}
         quick={<>
           <button className="lb-btn" onClick={() => setSp({})}>All shoot days</button>
-          {editor && sheet && <LockToggle sheetId={sheet.id} locked={sheet.locked} refresh={refresh} onError={setError} />}
-          {sheet && s && revs.length > 0 && (
-            <select className="lb-input" style={{ width: 'auto' }} aria-label="Revision" value={String(view === 'live' && !editor ? latest!.rev_no : view)} onChange={(e) => setView(e.target.value === 'live' ? 'live' : Number(e.target.value))}>
-              {editor && <option value="live">Working copy</option>}
-              {[...revs].reverse().map((r) => <option key={r.id} value={r.rev_no}>Revision {r.rev_no}, {when(r.published_at)}</option>)}
-            </select>
-          )}
         </>} />
       {error && <p className="lb-error" role="alert">{error}</p>}
       {!sheet && !editor && <EmptyState title="This call sheet has not been published">When it is published it appears here.</EmptyState>}
@@ -250,21 +263,33 @@ export default function CallSheetsPage() {
               <span className="lb-caption">{formatDate(s.date, true)}, {s.schedule}</span>
             </div>
             <span className="lb-row">
-              {shownRev ? <Badge kind="revised">Revision {shownRev.rev_no}</Badge> : <Badge kind="stale">{editor ? (latest ? 'Working copy' : 'Draft') : 'Draft'}</Badge>}
-              {sheet.locked && <Badge kind="locked">Locked</Badge>}
-              {shownRev && <span className="lb-caption">{shownRev.rev_no > 1 ? 'changed lines marked, ' : ''}sent {when(shownRev.published_at)}{nameOf(shownRev.published_by) ? ` by ${nameOf(shownRev.published_by)}` : ''}</span>}
+              <SheetState sheet={sheet} />
+              {published && <span className="lb-caption">published {when(sheet.published_at)}{nameOf(sheet.published_by) ? ` by ${nameOf(sheet.published_by)}` : ''}</span>}
             </span>
           </div>
-          {shownRev?.note && <p className="lb-caption">Note with this revision: {shownRev.note}</p>}
 
-          {editor && view === 'live' && (
-            <Banner lead={!latest ? 'Draft.' : unpublished ? `${unpublished} ${unpublished === 1 ? 'line has' : 'lines have'} changed since revision ${latest.rev_no}.` : `No changes since revision ${latest.rev_no}.`}>
-              {!latest ? 'Nobody else can see this call sheet until you publish it.' : unpublished ? 'Changed lines are marked below. Publish to send a new revision.' : ''}
-            </Banner>
+          {editor && (
+            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Lock and publish">
+              <div className="lb-spread">
+                <div>
+                  <h3 className="lb-heading" style={{ margin: 0 }}>{published ? 'Published' : sheet.locked ? 'Ready to publish' : 'Being edited'}</h3>
+                  <span className="lb-caption">
+                    {published ? 'The crew can read this call sheet. To change it, unlock it: it goes back to editing and the crew cannot see it until you publish it again.'
+                      : sheet.locked ? 'This call sheet is locked. Publish it so the crew can read it, or publish all the call sheets of the block together from the list of shoot days.'
+                        : 'Nobody else can see this call sheet. Lock it when it is ready to be published.'}
+                  </span>
+                </div>
+                <span className="lb-row">
+                  <LockToggle sheetId={sheet.id} locked={sheet.locked} published={published} refresh={refresh} onError={setError} />
+                  {!published && <button className="lb-btn lb-btn--primary" disabled={busy || !sheet.locked} onClick={() => void publish()}>Publish</button>}
+                </span>
+              </div>
+              {!sheet.locked && !published && <p className="lb-caption">Lock this call sheet to publish it.</p>}
+              {!b.project.script_locked && <p className="lb-caption"><Icon name="warn" /> The script is not locked, so scene numbers can still change.</p>}
+            </section>
           )}
 
-          {sheet.locked && <Banner lead="Locked.">The details cannot be changed while this call sheet is locked. You can publish it now. To change it, unlock it, edit it, lock it again and publish the next revision.</Banner>}
-          {editor && !sheet.locked && view === 'live' && (
+          {editor && !sheet.locked && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
               <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
               {edit ? (
@@ -295,11 +320,11 @@ export default function CallSheetsPage() {
           )}
 
           <div className="lb-cs-cards">
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call <Mark diff={diff} k="general_call" /></span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span></section>
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location <Mark diff={diff} k="location" /></span><strong>{s.location || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date <Mark diff={diff} k="date" /> {formatDate(s.date, true)}</span></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{s.location || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Scenes of the day</span>
               <span className="lb-row">{s.scenes.length ? s.scenes.map((x) => <span key={x.id}><SceneChip n={x.number} /></span>) : <span className="lb-muted">None yet</span>}</span></section>
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Nearest hospital <Mark diff={diff} k="hospital" /></span><strong>{s.hospital || <span className="lb-muted">Not set</span>}</strong></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Nearest hospital</span><strong>{s.hospital || <span className="lb-muted">Not set</span>}</strong></section>
           </div>
 
           {s.locations && s.locations.length > 0 && (
@@ -310,10 +335,10 @@ export default function CallSheetsPage() {
               </div>
               {s.locations.length > 1 && <p className="lb-caption">This day is shot in {s.locations.length} places. Unit base: <b>{s.locations.find((l) => l.base)?.code} {s.locations.find((l) => l.base)?.name}</b>. Each scene below shows the letter of its location.</p>}
               {s.locations.map((l) => (
-                <div key={l.id} className={'lb-csloc' + (diff.changed.has('loc:' + l.id) ? ' is-changed' : '')}>
+                <div key={l.id} className={'lb-csloc'}>
                   <span className="lb-row" style={{ gap: 8 }}>
                     {s.locations!.length > 1 && <span className="lb-scene">{l.code}</span>}
-                    <strong>{l.name}</strong>{l.base && s.locations!.length > 1 && <Badge kind="plain">Unit base</Badge>} <Mark diff={diff} k={'loc:' + l.id} />
+                    <strong>{l.name}</strong>{l.base && s.locations!.length > 1 && <Badge kind="plain">Unit base</Badge>}
                     <a className="lb-btn lb-btn--sm" href={platformMapsUrl(l.map_url)} target="_blank" rel="noopener noreferrer">Open in Maps</a>
                   </span>
                   {l.address && <span className="lb-caption">{l.address}</span>}
@@ -335,9 +360,9 @@ export default function CallSheetsPage() {
               const list = sc ? dayShots.filter((y) => y.scene_id === sc.id) : []
               return (
                 <div key={x.id} className="lb-stack" style={{ gap: 6 }}>
-                  <div className={'lb-csrow' + (diff.changed.has('scene:' + x.id) ? ' is-changed' : '')}>
+                  <div className={'lb-csrow'}>
                     <SceneChip n={x.number} />
-                    <span className="lb-stack" style={{ gap: 2 }}><strong>{x.heading || 'No heading'} <Mark diff={diff} k={'scene:' + x.id} /></strong>
+                    <span className="lb-stack" style={{ gap: 2 }}><strong>{x.heading || 'No heading'}</strong>
                       <span className="lb-caption">{[x.loc ? `Location ${x.loc}` : '', x.ie, x.tod, x.pages && `${x.pages} pages`, x.partial, x.cast.length ? x.cast.join(', ') : ''].filter(Boolean).join('  ·  ')}</span></span>
                   </div>
                   {sc && list.map((y) => (
@@ -357,7 +382,6 @@ export default function CallSheetsPage() {
                 </div>
               )
             })}
-            {diff.removed.scenes.length > 0 && <p className="lb-caption">Removed since the previous revision: {diff.removed.scenes.join('; ')}.</p>}
           </section>
 
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Cast">
@@ -366,13 +390,12 @@ export default function CallSheetsPage() {
               <div className="lb-cstable">
                 <span className="lb-th">Character</span><span className="lb-th">Actor</span><span className="lb-th">Make-up</span><span className="lb-th">Call</span>
                 {s.cast.map((c) => (
-                  <div key={c.id} className={'lb-csrow lb-csrow--table' + (diff.changed.has('cast:' + c.id) ? ' is-changed' : '')} style={{ display: 'contents' }}>
-                    <span>{c.character} <Mark diff={diff} k={'cast:' + c.id} />{c.look && <span className="lb-caption" style={{ display: 'block' }}>Look: {c.look}</span>}</span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
+                  <div key={c.id} className={'lb-csrow lb-csrow--table'} style={{ display: 'contents' }}>
+                    <span>{c.character}{c.look && <span className="lb-caption" style={{ display: 'block' }}>Look: {c.look}</span>}</span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
                   </div>
                 ))}
               </div>
             )}
-            {diff.removed.cast.length > 0 && <p className="lb-caption">Removed: {diff.removed.cast.join(', ')}.</p>}
           </section>
 
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Crew">
@@ -381,30 +404,18 @@ export default function CallSheetsPage() {
               <div key={d.department} className="lb-stack" style={{ gap: 2 }}>
                 <span className="lb-label">{d.department}</span>
                 {d.people.map((p) => (
-                  <div key={p.id} className={'lb-cscrew' + (diff.changed.has('crew:' + p.id) ? ' is-changed' : '')}>
-                    <span>{p.role || <span className="lb-muted">No role</span>}</span><span>{p.name} <Mark diff={diff} k={'crew:' + p.id} /></span><span>{p.call || s.general_call || '–'}</span>
+                  <div key={p.id} className={'lb-cscrew'}>
+                    <span>{p.role || <span className="lb-muted">No role</span>}</span><span>{p.name}</span><span>{p.call || s.general_call || '–'}</span>
                   </div>
                 ))}
               </div>
             ))}
-            {diff.removed.crew.length > 0 && <p className="lb-caption">Removed: {diff.removed.crew.join(', ')}.</p>}
           </section>
 
-          {(s.notes || diff.changed.has('notes')) && (
-            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Notes"><h3 className="lb-heading" style={{ margin: 0 }}>Notes <Mark diff={diff} k="notes" /></h3><p style={{ whiteSpace: 'pre-wrap' }}>{s.notes}</p></section>
+          {s.notes && (
+            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Notes"><h3 className="lb-heading" style={{ margin: 0 }}>Notes</h3><p style={{ whiteSpace: 'pre-wrap' }}>{s.notes}</p></section>
           )}
 
-          {editor && view === 'live' && (
-            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Publish">
-              <h3 className="lb-heading" style={{ margin: 0 }}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish this call sheet'}</h3>
-              <p className="lb-caption">Everyone with access to Call sheets will read this version. {latest ? 'Lines that changed from the last revision are marked.' : 'Nothing is sent by email yet. People open it here or download the PDF.'}</p>
-              <div className="lb-field"><label htmlFor="cs-note">What changed (optional)</label><input id="cs-note" className="lb-input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Call moved to 06:30" /></div>
-              <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy || !sheet.locked || (Boolean(latest) && unpublished === 0)} onClick={() => void publish()}>{latest ? `Publish revision ${latest.rev_no + 1}` : 'Publish'}</button>
-                {!sheet.locked && <span className="lb-caption">Lock this call sheet to publish it.</span>}
-                {sheet.locked && latest && unpublished === 0 && <span className="lb-caption">Nothing has changed since revision {latest.rev_no}.</span>}</div>
-              {!b.project.script_locked && <p className="lb-caption"><Icon name="warn" /> The script is not locked, so scene numbers can still change.</p>}
-            </section>
-          )}
         </>
       )}
     </>

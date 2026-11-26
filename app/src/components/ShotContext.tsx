@@ -285,11 +285,11 @@ export function CameraTab({ s }: { s: ShotCtx }) {
             <span className="lb-body-strong">{[r.roll && `Roll ${r.roll}`, r.camera && `Camera ${r.camera}`, r.body, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `${r.white_balance} K`].filter(Boolean).join(' · ') || 'Camera report'}</span>
             <div className="lb-scroll-x lb-rows">
               <table aria-label={`Takes of roll ${r.roll}`}>
-                <thead><tr>{['Slate', 'Take', 'Lens', 'T-stop', 'Filter', 'ND', 'Focus', 'Circled', 'Notes'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                <thead><tr>{['Slate', 'Take', 'Lens', 'T-stop', 'Filter', 'ND', 'Focus', 'OK / NG', 'Notes'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
                 <tbody>{takes.map((t) => (
                   <tr key={t.id}>
                     <td style={cell}>{t.slate}</td><td style={cell}>{t.take}</td><td style={cell}>{t.lens}</td><td style={cell}>{t.t_stop}</td><td style={cell}>{t.filter}</td><td style={cell}>{t.nd}</td><td style={cell}>{t.focus_distance}</td>
-                    <td style={cell}>{t.circled ? 'Circled' : ''}{t.no_good ? ' No good' : ''}</td><td style={{ ...cell, whiteSpace: 'normal' }}>{t.notes}</td>
+                    <td style={cell}>{[t.circled && 'OK', t.no_good && 'NG'].filter(Boolean).join(' ')}</td><td style={{ ...cell, whiteSpace: 'normal' }}>{t.notes}</td>
                   </tr>
                 ))}</tbody>
               </table>

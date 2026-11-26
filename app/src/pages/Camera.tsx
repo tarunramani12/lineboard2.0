@@ -51,7 +51,7 @@ const TAKE_COLS: ColDef[] = [
   { key: 'lens', label: 'Lens (mm)', w: 90, max: 40 }, { key: 't_stop', label: 'T-stop', w: 70, max: 20 }, { key: 'filter', label: 'Filter', w: 90, max: 60 }, { key: 'nd', label: 'ND', w: 60, max: 20 },
   { key: 'iso', label: 'ISO / EI', w: 80, max: 20 }, { key: 'shutter', label: 'Shutter', w: 80, max: 20 }, { key: 'white_balance', label: 'WB (K)', w: 80, max: 20 },
   { key: 'tc_in', label: 'TC in', w: 100, max: 20 }, { key: 'tc_out', label: 'TC out', w: 100, max: 20 }, { key: 'focus_distance', label: 'Focus dist.', w: 90, max: 40 },
-  { key: 'sound_roll', label: 'Sound roll', w: 90, max: 40 }, { key: 'circled', label: 'Circled', kind: 'check', w: 60 }, { key: 'no_good', label: 'No good', kind: 'check', w: 60 }, { key: 'notes', label: 'Notes', w: 200, max: 500 },
+  { key: 'sound_roll', label: 'Sound roll', w: 90, max: 40 }, { key: 'circled', label: 'OK', kind: 'check', w: 60 }, { key: 'no_good', label: 'NG', kind: 'check', w: 60 }, { key: 'notes', label: 'Notes', w: 200, max: 500 },
 ]
 const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '' })
 const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])) }) as RowData
@@ -59,7 +59,7 @@ const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIEL
 function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[]): Report {
   const facts = [`Camera ${r.camera || '-'}`, r.roll && `Roll ${r.roll}`, r.body, r.codec, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `WB ${r.white_balance} K`, r.look_lut && `LUT ${r.look_lut}`].filter(Boolean).join('   ')
   const crew = [r.report_date && fmt(r.report_date)].filter(Boolean).join('   ')
-  const cols = [['Scene', 14], ['Slate', 6], ['Take', 5], ['Lens', 7], ['T-stop', 6], ['Filter', 8], ['ND', 5], ['ISO', 6], ['Shutter', 7], ['WB', 6], ['TC in', 9], ['TC out', 9], ['Focus', 7], ['Snd', 6], ['Circ', 5], ['NG', 4], ['Notes', 16]] as const
+  const cols = [['Scene', 14], ['Slate', 6], ['Take', 5], ['Lens', 7], ['T-stop', 6], ['Filter', 8], ['ND', 5], ['ISO', 6], ['Shutter', 7], ['WB', 6], ['TC in', 9], ['TC out', 9], ['Focus', 7], ['Snd', 6], ['OK', 4], ['NG', 4], ['Notes', 16]] as const
   const sceneLabel = (id: string | null) => scenes.find((s) => s.id === id)?.label.split('  ')[0] ?? ''
   return {
     title: 'Camera report', subtitle: [facts, crew, r.notes].filter(Boolean).join('\n'), meta: project, size: 'a4', landscape: true, footer: `${project}, camera report ${r.roll}`,
@@ -154,7 +154,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
   )
   return (
     <>
-      <PageHeader title="Camera" info={<><span>Roll <b>{f.roll || '–'}</b>, camera <b>{f.camera || '–'}</b></span><span><b>{rows.length}</b> {rows.length === 1 ? 'take' : 'takes'}, <b>{rows.filter((r) => r.circled).length}</b> circled</span><span>{state === 'saving' ? 'Saving' : state === 'error' ? 'Not saved' : 'Saved'}</span></>}
+      <PageHeader title="Camera" info={<><span>Roll <b>{f.roll || '–'}</b>, camera <b>{f.camera || '–'}</b></span><span><b>{rows.length}</b> {rows.length === 1 ? 'take' : 'takes'}, <b>{rows.filter((r) => r.circled).length}</b> OK</span><span>{state === 'saving' ? 'Saving' : state === 'error' ? 'Not saved' : 'Saved'}</span></>}
         menu={[
           { label: 'New roll', icon: 'plus', hidden: !canEdit, onClick: () => { void flush().then(onNewRoll) } },
           { label: 'Download PDF', icon: 'download', hidden: !canDownload(b, 'camera'), onClick: () => void pdf.go() },

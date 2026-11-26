@@ -27,6 +27,11 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 ## Cast availability (removed from the app 2026-11-26, to build later)
 - [ ] LATER (owner will build it): cast availability. It was on the Schedule page: a 'Cast availability' card with 'Mark unavailable' (pick a cast member, dates, note), a badge on a scene strip when a cast member is unavailable that day, and a banner at the top listing scenes placed on such days. Removed from the screens now (built, tested live earlier). The database table `cast_unavailable` and its rules (migration 0019, tests in `supabase/tests/schedule.mjs`) are still in place and untouched, so nothing is lost. Deployed 2026-11-26. Location availability on the Locations page is a different thing and stays.
 
+## Call sheets: one state (2026-11-26) - NEEDS THE OWNER
+- [ ] Owner: paste `supabase/migrations/0068_call_sheet_one_state.sql` (whole file) in the Supabase SQL Editor and say 'success'. Then deploy the app (Claude does it) and optionally redeploy the `send-email` function (its source was edited). The app code is committed but NOT deployed because it needs 0068.
+- [ ] Browser test after deploy: new block shows a sheet per day, unlocked; lock one, publish; unlock a published sheet (it disappears for the crew); lock all, Publish all, Send (only enabled when all are published)
+- [ ] Remove the unused diff helpers and the `.lb-chg` CSS from the old revisions design
+
 ## Call sheet publishes only when locked (2026-11-26)
 - [x] 0067 applied live and tested; app built. DEPLOYED and committed 2026-11-26 (the app now matches the database rule).
 

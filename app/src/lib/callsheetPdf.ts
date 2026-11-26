@@ -1,7 +1,7 @@
-import type { SheetDiff, SheetSnapshot } from './callsheets'
+import type { SheetSnapshot } from './callsheets'
 import { formatDate } from './schedule'
 
-export interface PdfOptions { size: 'a4'; rev: number; sentBy: string; sentAt: string | null; diff: SheetDiff; draft?: boolean; locked?: boolean }
+export interface PdfOptions { size: 'a4'; sentBy: string; sentAt: string | null; draft?: boolean; locked?: boolean }
 
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
@@ -23,7 +23,7 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight()
   const M = 14, right = W - M, usable = W - 2 * M
   let y = M
-  const star = (k: string) => (o.diff.changed.has(k) ? '* ' : '')
+  const star = (_k: string) => ''   // no revisions any more, so no changed-line marks
   const fit = (t: string, w: number) => doc.splitTextToSize(t || '', w) as string[]
   const need = (h: number) => { if (y + h > H - 16) { doc.addPage(); y = M } }
   const rule = () => { doc.setDrawColor(0); doc.setLineWidth(0.2); doc.line(M, y, right, y); y += 2 }
@@ -39,7 +39,7 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
   if (many) doc.text(`MULTIPLE LOCATIONS: ${s.locations!.length}`, right, y, { align: 'right' })
   y += 5
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9)
-  const status = o.draft ? 'DRAFT, not published' : `Revision ${o.rev}${o.rev > 1 ? ', changed lines marked with *' : ''}${o.sentBy ? `, sent ${time(o.sentAt)} by ${o.sentBy}` : ''}`
+  const status = o.draft ? 'NOT PUBLISHED' : `Published${o.sentAt ? ' ' + time(o.sentAt) : ''}${o.sentBy ? ` by ${o.sentBy}` : ''}`
   doc.text(status, M, y); y += 3; rule()
 
   const col = usable / 3
@@ -94,7 +94,6 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
     doc.text(m + sc.number + (sc.loc ? ' ' + sc.loc : ''), sx[0], y + 3.5); doc.text(head, sx[1], y + 3.5); doc.text(`${sc.ie} ${sc.tod}`.trim(), sx[2], y + 3.5); doc.text(sc.pages, sx[3], y + 3.5); doc.text(cast, sx[4], y + 3.5)
     y += h
   }
-  if (o.diff.removed.scenes.length) { doc.setFont('helvetica', 'italic'); doc.text(`Removed: ${o.diff.removed.scenes.join('; ')}`, M, y + 3.5); y += 5; doc.setFont('helvetica', 'normal') }
 
   heading('Cast')
   doc.setFontSize(8); doc.setFont('helvetica', 'bold')
@@ -106,7 +105,6 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
     doc.text(c.makeup || '-', cx[2], y + 3.5); doc.text(c.call || s.general_call || '-', cx[3], y + 3.5); y += 5.5
     if (c.look) { doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.text(fit('Look: ' + c.look, 120)[0] ?? '', cx[0], y + 2); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); y += 4 }
   }
-  if (o.diff.removed.cast.length) { doc.setFont('helvetica', 'italic'); doc.text(`Removed: ${o.diff.removed.cast.join(', ')}`, M, y + 3.5); y += 5; doc.setFont('helvetica', 'normal') }
 
   heading('Crew')
   for (const d of s.crew) {
@@ -116,7 +114,6 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
     y += 1.5
   }
   if (!s.crew.length) { doc.setFontSize(9); doc.text('No crew are listed yet.', M, y + 3.5); y += 6 }
-  if (o.diff.removed.crew.length) { doc.setFont('helvetica', 'italic'); doc.text(`Removed: ${o.diff.removed.crew.join(', ')}`, M, y + 3.5); y += 5; doc.setFont('helvetica', 'normal') }
 
   if (s.notes.trim()) {
     heading(`${star('notes')}Notes`); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5)

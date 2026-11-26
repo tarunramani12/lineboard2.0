@@ -1,4 +1,4 @@
-// Call sheet locking and sending by email (migration 0051). Usage: node callsheetmail.mjs <every migration up to 0050> 0051_call_sheet_email.sql
+// Call sheets: locking, publishing (only when locked), unlocking un-publishes, and sending by email only when every sheet is published (migrations 0051, 0052, 0068).
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
 const db = new PGlite();
@@ -25,7 +25,10 @@ await db.query(`insert into members (project_id, account_id, role) values ($1,$2
 const sid = (await as(O, `insert into schedules (project_id, name, start_date, end_date) values ($1,'Block 01','2026-03-02','2026-03-06') returning id`, [pid]))[0].id;
 const day = async (d) => (await as(O, `insert into shoot_days (project_id, schedule_id, day_date) values ($1,$2,$3) returning id`, [pid, sid, d]))[0].id;
 const [d1, d2, d3] = [await day('2026-03-02'), await day('2026-03-03'), await day('2026-03-04')];
-const sheet = async (d, publish = true) => { const id = (await as(O, `insert into call_sheets (project_id, day_id) values ($1,$2) returning id`, [pid, d]))[0].id; await as(O, `insert into call_sheet_drafts (sheet_id, project_id) values ($1,$2)`, [id, pid]); if (publish) { await db.query(`update call_sheets set locked=true where id=$1`, [id]); await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [id]); await db.query(`update call_sheets set locked=false where id=$1`, [id]) } return id };
+const sheet = async (d, publish = true) => { const id = (await db.query(`select id from call_sheets where day_id=$1`, [d])).rows[0].id; if (publish) { await db.query(`update call_sheets set locked=true where id=$1`, [id]); await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [id]) } return id };
+ok('a new shoot day gets its call sheet at once, unlocked and unpublished', (await db.query(`select count(*)::int n from call_sheets where not locked and rev_no = 0`)).rows[0].n === 3
+  && (await db.query(`select count(*)::int n from call_sheet_drafts`)).rows[0].n === 3);
+ok('the sheet knows its block', (await db.query(`select count(*)::int n from call_sheets where schedule_id = $1`, [sid])).rows[0].n === 3);
 const [c1, c2, c3] = [await sheet(d1), await sheet(d2), await sheet(d3, false)];
 // a crew person with an email but no account, and one with the same email as a member
 const tSound = (await db.query(`select id from teams where project_id=$1 and name='Sound'`, [pid])).rows[0].id;
@@ -39,47 +42,57 @@ await db.query(`insert into cast_crew_contacts (row_id, project_id, email) value
 // ---- locking
 ok('a plain member cannot lock', await fails(MEM, `select set_block_sheets_locked($1,true)`, [sid], 'not_allowed'));
 ok('an outsider cannot lock', await fails(X, `select set_block_sheets_locked($1,true)`, [sid], 'not_allowed'));
-ok('an admin locks every sheet of the block', (await as(ADM, `select set_block_sheets_locked($1,true) n`, [sid]))[0].n === 3);
-ok('all three are locked with who and when', (await db.query(`select count(*)::int n from call_sheets where locked and locked_by=$1 and locked_at is not null`, [ADM])).rows[0].n === 3);
-ok('a locked sheet CAN be published (revision 2)', (await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb) n`, [c1]))[0].n === 2);
+ok('the two published sheets are already locked (publishing needs it)', (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 2);
+ok('an admin locks the rest of the block', (await as(ADM, `select set_block_sheets_locked($1,true) n`, [sid]))[0].n === 1);
+ok('all three are locked with who and when', (await db.query(`select count(*)::int n from call_sheets where locked and locked_by is not null and locked_at is not null`)).rows[0].n >= 1 && (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 3);
 ok('a locked sheet draft cannot be edited', await fails(O, `update call_sheet_drafts set notes='x' where sheet_id=$1`, [c1], 'sheet_locked'));
 ok('clients cannot flip the lock directly', await fails(O, `update call_sheets set locked=false where id=$1`, [c1]));
-ok('unlock lets the draft change again', (await as(O, `select set_block_sheets_locked($1,false) n`, [sid]))[0].n === 3 && (await as(O, `update call_sheet_drafts set notes='y' where sheet_id=$1 returning 1`, [c1])).length === 1);
+
+// ---- publishing: only a locked sheet, one copy, no revisions
+ok('a locked sheet can be published', (await as(O, `select publish_call_sheet($1,'{"v":2}'::jsonb) n`, [c3]))[0].n === 1);
+ok('publishing again replaces the copy: still one stored copy', (await as(O, `select publish_call_sheet($1,'{"v":3}'::jsonb) n`, [c3]))[0].n === 1
+  && (await db.query(`select count(*)::int n, max(snapshot->>'v') v from call_sheet_revisions where sheet_id=$1`, [c3])).rows[0].v === '3'
+  && (await db.query(`select count(*)::int n from call_sheet_revisions where sheet_id=$1`, [c3])).rows[0].n === 1);
+ok('a plain member cannot publish', await fails(MEM, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'not_allowed'));
+
+// ---- unlocking takes a sheet back to editing and un-publishes it
+ok('unlocking one sheet un-publishes it', (await as(O, `select set_call_sheet_locked($1,false) l`, [c1]))[0].l === false
+  && (await db.query(`select rev_no, published_at from call_sheets where id=$1`, [c1])).rows[0].rev_no === 0
+  && (await db.query(`select count(*)::int n from call_sheet_revisions where sheet_id=$1`, [c1])).rows[0].n === 0);
+ok('its draft can be edited again', (await as(O, `update call_sheet_drafts set notes='y' where sheet_id=$1 returning 1`, [c1])).length === 1);
 ok('an unlocked sheet cannot be published', await fails(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'sheet_not_locked'));
-ok('a plain member cannot publish even when locked', (await as(O, `select set_call_sheet_locked($1,true)`, [c1])).length === 1 && await fails(MEM, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'not_allowed'));
-await as(O, `select set_call_sheet_locked($1,false)`, [c1]);
-
-// ---- one sheet at a time
 ok('a plain member cannot lock one sheet', await fails(MEM, `select set_call_sheet_locked($1,true)`, [c1], 'not_allowed'));
-ok('an editor locks one sheet', (await as(ADM, `select set_call_sheet_locked($1,true) l`, [c1]))[0].l === true && (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 1);
-ok('and unlocks it again', (await as(O, `select set_call_sheet_locked($1,false) l`, [c1]))[0].l === false && (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 0);
 ok('an unknown sheet is refused', await fails(O, `select set_call_sheet_locked(gen_random_uuid(),true)`, [], 'sheet_not_found'));
+ok('the crew cannot read an un-published sheet', (await as(MEM, `select * from call_sheets where id=$1`, [c1])).length === 0);
 
-// ---- the send
+// ---- the send: only when EVERY sheet of the block is published
 const batch = '11111111-1111-4111-8111-111111111111';
-const files = (sids) => JSON.stringify(sids.map((s) => ({ sheet_id: s, path: `${pid}/${batch}/${s}.pdf` })));
+const files = (sids, b = batch) => JSON.stringify(sids.map((s) => ({ sheet_id: s, path: `${pid}/${b}/${s}.pdf` })));
 const prev = (await as(O, `select call_sheet_send_preview($1) p`, [sid]))[0].p;
 ok('the preview counts each person once (owner, admin, member, day player)', prev.recipients === 4);
 ok('and says how many emails are left today', prev.left_today === 80);
-ok('a plain member cannot send', await fails(MEM, `select send_call_sheets($1,$2,$3::jsonb,true)`, [sid, batch, files([c1])], 'not_allowed'));
-ok('an unpublished sheet cannot be sent', await fails(O, `select send_call_sheets($1,$2,$3::jsonb,true)`, [sid, batch, files([c3])], 'bad_sheet'));
-ok('a path outside the batch folder is refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb,true)`, [sid, batch, JSON.stringify([{ sheet_id: c1, path: `${pid}/other/x.pdf` }])], 'bad_path'));
-ok('unlocked sheets stop the send unless the sender says anyway', await fails(O, `select send_call_sheets($1,$2,$3::jsonb,false)`, [sid, batch, files([c1, c2])], 'sheets_not_locked'));
-await as(O, `select set_block_sheets_locked($1,true)`, [sid]);
-ok('all locked: one send queues one email per person', (await as(O, `select send_call_sheets($1,$2,$3::jsonb,false) n`, [sid, batch, files([c1, c2])]))[0].n === 4);
+ok('a plain member cannot send', await fails(MEM, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, files([c1, c2, c3])], 'not_allowed'));
+ok('one sheet is not published: the send is refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, files([c1, c2, c3])], 'sheets_not_published'));
+await as(O, `select set_call_sheet_locked($1,true)`, [c1]);
+ok('locked but not published still cannot be sent', await fails(O, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, files([c1, c2, c3])], 'sheets_not_published'));
+await as(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1]);
+ok('every sheet published but a file is missing: refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, files([c1, c2])], 'bad_sheet'));
+ok('a path outside the batch folder is refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, JSON.stringify([{ sheet_id: c1, path: `${pid}/other/x.pdf` }, { sheet_id: c2, path: `${pid}/${batch}/b.pdf` }, { sheet_id: c3, path: `${pid}/${batch}/c.pdf` }])], 'bad_path'));
+ok('all published: one send queues one email per person', (await as(O, `select send_call_sheets($1,$2,$3::jsonb) n`, [sid, batch, files([c1, c2, c3])]))[0].n === 4);
 const rows = (await db.query(`select * from email_outbox where kind='call_sheet' order by to_email`)).rows;
 ok('four emails, one per person, none twice', rows.length === 4 && new Set(rows.map((r) => r.to_email)).size === 4);
 ok('the day player without an account is included', rows.some((r) => r.to_email === 'dayplayer@example.com'));
-ok('every email carries both PDFs of the block', rows.every((r) => r.payload.files.length === 2));
+ok('every email carries all three PDFs of the block', rows.every((r) => r.payload.files.length === 3));
 ok('the email names the project, block and sender', rows[0].payload.project === 'Sheets' && rows[0].payload.block === 'Block 01' && rows[0].payload.sender === 'owner');
-ok('sending the same batch twice is refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb,false)`, [sid, batch, files([c1, c2])], 'already_sent'));
+ok('sending the same batch twice is refused', await fails(O, `select send_call_sheets($1,$2,$3::jsonb)`, [sid, batch, files([c1, c2, c3])], 'already_sent'));
 const b2 = '22222222-2222-4222-8222-222222222222';
-await as(O, `select set_block_sheets_locked($1,false)`, [sid]);
-ok('anyway sends unlocked sheets and records it', (await as(ADM, `select send_call_sheets($1,$2,$3::jsonb,true) n`, [sid, b2, JSON.stringify([{ sheet_id: c1, path: `${pid}/${b2}/a.pdf` }])]))[0].n === 4
-  && (await db.query(`select (payload->>'unlocked')::int u from email_outbox where payload->>'batch'=$1 limit 1`, [b2])).rows[0].u === 1);
+ok('a later send (a new batch) is allowed', (await as(ADM, `select send_call_sheets($1,$2,$3::jsonb) n`, [sid, b2, files([c1, c2, c3], b2)]))[0].n === 4);
 const log = (await as(O, `select call_sheet_send_log($1) l`, [sid]))[0].l;
 ok('the send log lists both sends with counts', log.length === 2 && log.every((x) => x.people === 4 && x.waiting === 4));
 ok('a plain member cannot read the log', await fails(MEM, `select call_sheet_send_log($1)`, [sid], 'not_allowed'));
+ok('unlocking the whole block un-publishes every sheet', (await as(O, `select set_block_sheets_locked($1,false) n`, [sid]))[0].n === 3
+  && (await db.query(`select count(*)::int n from call_sheets where rev_no > 0`)).rows[0].n === 0
+  && (await db.query(`select count(*)::int n from call_sheet_revisions`)).rows[0].n === 0);
 
 // ---- the private bucket
 ok('an editor may add a PDF under their project folder', !(await fails(ADM, `insert into storage.objects (bucket_id, name) values ('callsheet-mail',$1)`, [`${pid}/${b2}/a.pdf`])));

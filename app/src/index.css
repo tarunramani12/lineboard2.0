@@ -1532,3 +1532,8 @@ select.lb-cell:disabled { background-image: none; padding-right: 8px; }
 @media (hover: hover) { .lb-csshot-text.lb-csshot-open:hover { text-decoration: underline; } }
 
 .lb-oktake .lb-input { width: 104px; min-height: 44px; padding: 0 10px; font-size: 14px; text-align: center; }
+
+/* A field the editor is meant to fill in on a call sheet: a thin yellow border that glows. */
+:root { --fill-yellow: #e6a800; }
+.lb-input.lb-fill, .lb-input.lb-fill:focus { border-color: var(--fill-yellow); box-shadow: 0 0 0 .5px var(--fill-yellow), 0 0 8px 1px color-mix(in srgb, var(--fill-yellow) 55%, transparent); }
+.lb-seg.lb-fill { box-shadow: 0 0 0 1px var(--fill-yellow), 0 0 8px 1px color-mix(in srgb, var(--fill-yellow) 55%, transparent); }

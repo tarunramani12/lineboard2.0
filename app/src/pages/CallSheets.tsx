@@ -41,7 +41,7 @@ function OkTake({ shot, onSaved, onError }: { shot: { id: string; description: s
   }
   return (
     <label className="lb-oktake"><span className="lb-sr">OK take of shot {shot.description || ''}</span>
-      <input className="lb-input" value={v} maxLength={60} placeholder="OK take" aria-label={`OK take of shot ${shot.description || ''}`.trim()} onChange={(e) => setV(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+      <input className="lb-input lb-fill" value={v} maxLength={60} placeholder="OK take" aria-label={`OK take of shot ${shot.description || ''}`.trim()} onChange={(e) => setV(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
     </label>
   )
 }
@@ -496,7 +496,7 @@ export default function CallSheetsPage() {
                         {y.silent && <Badge kind="plain">SILENT</Badge>}
                         {statusEd && !wrapped ? <OkTake shot={y} onSaved={() => void qc.invalidateQueries({ queryKey: ['shots', pid] })} onError={setError} /> : y.ok_take ? <Badge kind="plain">OK take {y.ok_take}</Badge> : null}
                         {statusEd && !wrapped ? (
-                          <span className="lb-seg" role="group" aria-label={`Status of shot ${y.description || ''}`.trim()}>
+                          <span className="lb-seg lb-fill" role="group" aria-label={`Status of shot ${y.description || ''}`.trim()}>
                             {(['planned', 'done', 'dropped', 'skipped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={y.status === st} onClick={() => void setShotStatus(y.id, st)}>{STATUS_TEXT[st]}</button>)}
                           </span>
                         ) : <Badge kind={y.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[y.status]}</Badge>}

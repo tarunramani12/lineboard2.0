@@ -55,6 +55,8 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
   const dirty = shot ? Object.keys(changed).length > 0 || teamChanged || statusChanged : true
   const set = <K extends keyof ShotDraft>(k: K, v: ShotDraft[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const ro = (allowed: boolean) => !allowed || busy
+  /** On a call sheet the fields the editor fills in get a thin yellow, glowing border. */
+  const fill = (allowed: boolean) => Boolean(readOnly) && allowed && !busy
 
 
   async function save() {
@@ -166,17 +168,17 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           {field('sh-move', 'Movement', <Choice id="sh-move" noun="movement" value={draft.movement} options={opts('movement', MOVEMENTS)} disabled={ro(ownerEd)} onChange={(v) => set('movement', v)} />)}
           {field('sh-time', 'Time to shoot', <Choice id="sh-time" noun="time, such as 45 min or 1 h 30" value={timeText(draft.minutes)} options={timeOptions} disabled={ro(ownerEd)} maxLength={20}
             onChange={(v) => { const m = v ? parseMinutes(v) : null; if (v && m === null) setError('Type the time as minutes or hours, for example 45, 1 h 30 or 1.5 h.'); else { setError(null); set('minutes', m) } }} />, 'Set-up and shooting together.')}
-          {field('sh-oktake', 'OK take', <input id="sh-oktake" className="lb-input" value={draft.ok_take} maxLength={60} disabled={ro(ownerEd || statusEd)} placeholder="3" onChange={(e) => set('ok_take', e.target.value)} />, 'The take that was good.')}
+          {field('sh-oktake', 'OK take', <input id="sh-oktake" className={'lb-input' + (fill(ownerEd || statusEd) ? ' lb-fill' : '')} value={draft.ok_take} maxLength={60} disabled={ro(ownerEd || statusEd)} placeholder="3" onChange={(e) => set('ok_take', e.target.value)} />, 'The take that was good.')}
         </div>
         {field('sh-action', 'Action', <textarea id="sh-action" className="lb-input lb-textarea" rows={3} value={draft.action} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('action', e.target.value)} />)}
         <label className="lb-radio"><input type="checkbox" checked={draft.silent} disabled={ro(ownerEd)} onChange={(e) => set('silent', e.target.checked)} /><span>Silent shot (no sound recorded)</span></label>
-        {field('sh-rcomment', 'Comment for the progress report', <textarea id="sh-rcomment" className="lb-input lb-textarea" rows={3} maxLength={1000} value={draft.report_comment} disabled={ro(ownerEd || statusEd)} placeholder="Take 3 is the one: good performance. Take 1 NG, boom in shot." onChange={(e) => set('report_comment', e.target.value)} />, 'A few lines for the editor.')}
+        {field('sh-rcomment', 'Comment for the progress report', <textarea id="sh-rcomment" className={'lb-input lb-textarea' + (fill(ownerEd || statusEd) ? ' lb-fill' : '')} rows={3} maxLength={1000} value={draft.report_comment} disabled={ro(ownerEd || statusEd)} placeholder="Take 3 is the one: good performance. Take 1 NG, boom in shot." onChange={(e) => set('report_comment', e.target.value)} />, 'A few lines for the editor.')}
         {field('sh-notes', 'Notes', <textarea id="sh-notes" className="lb-input lb-textarea" rows={2} value={draft.notes} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('notes', e.target.value)} />)}
 
         <div className="lb-shotgrid">
           <div className="lb-field">
             <span className="lb-label">Status</span>
-            <div className="lb-seg" role="group" aria-label="Status">
+            <div className={'lb-seg' + (fill(statusEd) ? ' lb-fill' : '')} role="group" aria-label="Status">
               {(['planned', 'done', 'dropped', 'skipped'] as ShotStatus[]).map((s) => (
                 <button key={s} type="button" aria-pressed={status === s} aria-current={status === s ? 'true' : undefined} disabled={busy || !statusEd} onClick={() => setStatus(s)}>{STATUS_TEXT[s]}</button>
               ))}

@@ -23,3 +23,9 @@ Purpose: after every shoot day, a report of every shot that was shot (what was O
 - Call sheet day: "Skipped shots" section, a "Wrap the day" button (wrap time, notes), then the progress report opens read only.
 - Overview: today's call sheet card.
 - Call sheets page: "Download progress report up to this day" on every wrapped day.
+
+## Answers of 2026-11-26 (owner)
+- Download: per block, from the SCHEDULE section; it downloads everything up to the previous day of that block. The entire progress report is also in FILES, always available there, and updated after every wrapped day.
+- Live: a live view until the day is wrapped (the call sheet and Overview); the report row is created and frozen at wrap.
+- Shots now have FOUR statuses: planned, done, dropped, skipped. Dropped and skipped are different things. At wrap every shot still planned becomes skipped.
+- Wrap: only the Direction team editors (the people who change status in the call sheets) can wrap a day, and they can reopen it if they like. If a day was never wrapped, the next day's call sheet reminds them when it is opened.

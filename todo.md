@@ -29,6 +29,7 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 
 ## Progress report after each shoot day (planned with the owner 2026-11-26, nothing built; plan in docs/progress-report-plan.md)
 - [ ] BUILD after the owner approves the PDF mock-up (`progress-report-mockup.pdf`, scratchpad `pw/`): new table `progress_reports` (one row per date, live until wrapped), `progress_report_shots`, Shot dropdown on camera report takes, 'Wrap the day' (creates and locks the report), 'Skipped shots' section on the current day's call sheet (earlier shots of the same block not done and not dropped), today's call sheet always in the Overview, 'Download progress report up to this day' (first day of the first block up to that day, one list of shots grouped by scene with a few comment lines each)
+- [ ] Decisions 2026-11-26: Schedule section downloads a block's report up to the previous day; Files holds the entire progress report, regenerated after every wrap; 4 shot statuses (planned, done, dropped, skipped), wrap turns planned into skipped; only Direction status editors wrap, and may reopen; the next day's call sheet reminds them of an unwrapped day (details in docs/progress-report-plan.md)
 - [ ] PICKUPS (owner: talk about it later, do NOT add any pickup feature to the progress report now): shots that must be shot again or later; how they are rescheduled, flagged and reported
 - [x] OK take field built (0069 applied); [ ] deploy and commit; [ ] optional: OK take column in the shot list and the shots PDF
 

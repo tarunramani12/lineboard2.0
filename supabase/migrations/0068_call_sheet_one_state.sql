@@ -4,33 +4,31 @@
 --   Unlocking a published sheet takes it back to editing and un-publishes it: the crew cannot see it until it is locked and published again.
 --   The block's call sheets are SENT (emailed) only when every one of them is published.
 
---   Every shoot day has its call sheet from the moment the day exists, unlocked (being edited). Nobody has to start one.
+--   LOCKING A BLOCK (the schedule) creates its call sheets: one per shoot day, each unlocked (being edited). Unlocking the block keeps them.
+--   Call sheets can still be added (a day without one) and deleted (while not published) by the people who edit them.
 
---   When EVERY call sheet of a block is locked, the block (the schedule) is locked too, automatically. Unlocking a sheet later does not unlock the block.
-create or replace function auto_lock_block() returns trigger
+create or replace function create_block_call_sheets() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare d record; sid uuid;
 begin
-  if new.locked and not exists (select 1 from call_sheets c where c.schedule_id = new.schedule_id and not c.locked) then
-    update schedules set locked = true where id = new.schedule_id and not locked;
-  end if;
+  for d in select id, project_id from shoot_days where schedule_id = new.id and not exists (select 1 from call_sheets c where c.day_id = shoot_days.id) loop
+    insert into call_sheets (project_id, day_id) values (d.project_id, d.id) returning id into sid;
+    insert into call_sheet_drafts (sheet_id, project_id) values (sid, d.project_id);
+  end loop;
   return null;
 end $$;
-create trigger auto_lock_block after update of locked on call_sheets for each row execute function auto_lock_block();
-revoke execute on function auto_lock_block() from public, anon, authenticated;
-
--- A call sheet is made for every new shoot day, and for the days that have none yet.
-create or replace function create_day_call_sheet() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare sid uuid;
+create trigger create_block_call_sheets after update of locked on schedules for each row when (new.locked and not old.locked) execute function create_block_call_sheets();
+revoke execute on function create_block_call_sheets() from public, anon, authenticated;
+-- blocks that are already locked get their call sheets now
+do $$
+declare d record; sid uuid;
 begin
-  insert into call_sheets (project_id, day_id) values (new.project_id, new.id) on conflict (day_id) do nothing returning id into sid;
-  if sid is not null then insert into call_sheet_drafts (sheet_id, project_id) values (sid, new.project_id); end if;
-  return new;
+  for d in select sd.id, sd.project_id from shoot_days sd join schedules s on s.id = sd.schedule_id
+           where s.locked and not exists (select 1 from call_sheets c where c.day_id = sd.id) loop
+    insert into call_sheets (project_id, day_id) values (d.project_id, d.id) returning id into sid;
+    insert into call_sheet_drafts (sheet_id, project_id) values (sid, d.project_id);
+  end loop;
 end $$;
-create trigger create_day_call_sheet after insert on shoot_days for each row execute function create_day_call_sheet();
-revoke execute on function create_day_call_sheet() from public, anon, authenticated;
-insert into call_sheets (project_id, day_id) select d.project_id, d.id from shoot_days d where not exists (select 1 from call_sheets c where c.day_id = d.id);
-insert into call_sheet_drafts (sheet_id, project_id) select c.id, c.project_id from call_sheets c where not exists (select 1 from call_sheet_drafts x where x.sheet_id = c.id);
 
 -- Existing data: a published sheet is locked, and only its latest copy is kept (as number 1).
 update call_sheets set locked = true, locked_at = coalesce(locked_at, now()) where rev_no > 0 and not locked;

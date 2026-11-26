@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { Badge, Banner, EmptyState, Icon, SceneChip } from '../components/ui'
+import { Badge, Banner, EmptyState, Icon, SceneChip, SwipeRow } from '../components/ui'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
 import { callSheetPdf } from '../lib/callsheetPdf'
@@ -60,7 +60,13 @@ export default function CallSheetsPage() {
   const schedules = useMemo(() => sched.data?.schedules ?? [], [sched.data])
   const [chosen, setChosen] = useState<string>(() => { try { return localStorage.getItem(KEY + pid) ?? '' } catch { return '' } })
   const dayRow = (sched.data?.days ?? []).find((d) => d.id === dayId)
-  const current = schedules.find((s) => s.id === (dayRow?.schedule_id ?? chosen)) ?? schedules[0]
+  /** The block to show when none was chosen: the one running today, else the next one coming up, else the latest. */
+  const defaultBlock = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    const dated = schedules.filter((x) => x.start_date && x.end_date)
+    return dated.find((x) => x.start_date! <= today && today <= x.end_date!) ?? dated.find((x) => x.start_date! > today) ?? dated[dated.length - 1] ?? schedules[0]
+  }, [schedules])
+  const current = schedules.find((s) => s.id === (dayRow?.schedule_id ?? chosen)) ?? defaultBlock
   const days = useMemo(() => (sched.data?.days ?? []).filter((d) => d.schedule_id === current?.id), [sched.data, current?.id])
   const day = days.find((d) => d.id === dayId)
   const [error, setError] = useState<string | null>(null)
@@ -147,10 +153,23 @@ export default function CallSheetsPage() {
   }
   const nameOf = (uid: string | null) => b.people.find((p) => p.account_id === uid)?.name ?? ''
 
+  async function addSheet(dayId: string) {
+    setBusy(true); setError(null)
+    try {
+      const { data, error: e } = await supabase.from('call_sheets').insert({ project_id: pid, day_id: dayId }).select('id').single()
+      if (e) throw e
+      const { error: e2 } = await supabase.from('call_sheet_drafts').insert({ sheet_id: data.id, project_id: pid })
+      if (e2) throw e2
+      refresh()
+    } catch (e) { setError(errText(e)) } finally { setBusy(false) }
+  }
+
   // ---- the list of shoot days
   if (!day) {
     const published = (id: string) => sheetsQ.data?.sheets.get(id)
-    const visible = days.filter((d) => editor || (published(d.id)?.rev_no ?? 0) > 0)
+    const blockLocked = Boolean(current?.locked)
+    // editors see every day of a locked block (a day without a call sheet offers Add), and the sheets that exist in an unlocked one; everyone else only what is published
+    const visible = days.filter((d) => (editor ? blockLocked || Boolean(published(d.id)) : (published(d.id)?.rev_no ?? 0) > 0))
     return (
       <>
         <PageHeader title="Call sheets"
@@ -158,34 +177,54 @@ export default function CallSheetsPage() {
           quick={schedules.length > 1 ? (
             <select className="lb-input" style={{ width: 'auto' }} aria-label="Block" value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>{schedules.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}</select>
           ) : undefined} />
+        {error && <p className="lb-error" role="alert">{error}</p>}
         {!b.project.script_locked && editor && <Banner lead="The script is not locked.">Scene numbers can still change. Lock the script before you publish, so the sheet and the scenes agree.</Banner>}
         {editor && current && sheetsQ.data && (
-          <CallSheetSend pid={pid} block={{ id: current.id, name: current.name }} days={days} sheets={sheetsQ.data.sheets} revisions={sheetsQ.data.revisions} nameOf={nameOf} refresh={refresh} publishAll={publishAll} />
+          <CallSheetSend pid={pid} block={{ id: current.id, name: current.name }} days={days} sheets={sheetsQ.data.sheets} nameOf={nameOf} refresh={refresh} publishAll={publishAll} />
         )}
         {sched.isLoading || sheetsQ.isLoading ? <p className="lb-caption" role="status">Loading</p> : !current ? (
-          <EmptyState title="No block yet" action={<Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link>}>A call sheet is made for a shoot day. Create a block and add shoot days first.</EmptyState>
+          <EmptyState title="No block yet" action={<Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link>}>A call sheet is made for each shoot day when its block is locked. Create a block in the Schedule and add shoot days first.</EmptyState>
         ) : visible.length === 0 ? (
-          <EmptyState title={editor ? 'No shoot days yet' : 'No call sheets have been published yet'}>{editor ? 'Add shoot days in Schedule, then start a call sheet for each.' : 'When Direction publishes a call sheet it appears here.'}</EmptyState>
+          <EmptyState title={editor ? (blockLocked ? 'No shoot days in this block' : 'This block is not locked yet') : 'No call sheets have been published yet'}
+            action={editor && !blockLocked ? <Link className="lb-btn lb-btn--primary" to="../schedule">Open the Schedule</Link> : undefined}>
+            {editor ? (blockLocked ? 'Add shoot days in the Schedule.' : 'Lock the block in the Schedule and its call sheets are created, one for each shoot day.') : 'When Direction publishes a call sheet it appears here.'}
+          </EmptyState>
         ) : (
           <div className="lb-stack">
             {visible.map((d) => {
               const i = days.indexOf(d); const s = published(d.id)
               const n = sceneIdsOfDay(d.id).length
-              return (
-                <div key={d.id} className="lb-card lb-csday">
-                  <button type="button" className="lb-csopen" onClick={() => setSp({ day: d.id })}>
-                    <span className="lb-stack" style={{ gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
-                      <strong>Day {i + 1}  {formatDate(d.day_date, true)}</strong>
-                      <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}</span>
-                    </span>
-                    <span className="lb-row">
-                      <SheetState sheet={s} />
-                      {s && s.rev_no > 0 && <span className="lb-caption">published {when(s.published_at)}</span>}
-                    </span>
-                  </button>
+              const row = (
+                <div className="lb-card lb-csday">
+                  {s ? (
+                    <button type="button" className="lb-csopen" onClick={() => setSp({ day: d.id })}>
+                      <span className="lb-stack" style={{ gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
+                        <strong>Day {i + 1}  {formatDate(d.day_date, true)}</strong>
+                        <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}</span>
+                      </span>
+                      <span className="lb-row">
+                        <SheetState sheet={s} />
+                        {s.rev_no > 0 && <span className="lb-caption">published {when(s.published_at)}</span>}
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      <span className="lb-stack lb-csopen" style={{ gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
+                        <strong>Day {i + 1}  {formatDate(d.day_date, true)}</strong>
+                        <span className="lb-caption">{d.location || 'No location'}, {n} {n === 1 ? 'scene' : 'scenes'}. No call sheet for this day.</span>
+                      </span>
+                      <button type="button" className="lb-btn lb-btn--sm" disabled={busy} onClick={() => void addSheet(d.id)}><Icon name="plus" /> Add call sheet</button>
+                    </>
+                  )}
                   {editor && s && <LockToggle sheetId={s.id} locked={s.locked} published={s.rev_no > 0} refresh={refresh} onError={setError} />}
                 </div>
               )
+              return editor && s && s.rev_no === 0 ? (
+                <SwipeRow key={d.id} label={`call sheet of day ${i + 1}`} confirmText="The call sheet and what you added to it are removed. You can add a new one for this day."
+                  onDelete={async () => { const { data, error: e } = await supabase.from('call_sheets').delete().eq('id', s.id).select('id'); if (e) throw new Error(errText(e)); if (!data?.length) throw new Error('You do not have permission to do that.'); refresh() }}>
+                  {row}
+                </SwipeRow>
+              ) : <div key={d.id}>{row}</div>
             })}
           </div>
         )}

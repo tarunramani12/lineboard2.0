@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Dialog, Icon, LockButton } from './ui'
 import { callSheetPdf } from '../lib/callsheetPdf'
-import { useSendLog, useSendPreview, type CallSheet, type SheetRevision } from '../lib/callsheets'
+import { useSendLog, useSendPreview, type CallSheet, type SheetSnapshot } from '../lib/callsheets'
 import { kickEmail } from '../lib/email'
 import { friendlyError } from '../lib/errors'
 import type { ShootDay } from '../lib/schedule'
@@ -13,9 +13,9 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'nu
 
 const UNLOCK_NOTE = 'Unlocking takes a published call sheet back to editing. The crew cannot see it until it is locked and published again.'
 
-export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, refresh, publishAll }: {
+export function CallSheetSend({ pid, block, days, sheets, nameOf, refresh, publishAll }: {
   pid: string; block: { id: string; name: string }; days: ShootDay[]
-  sheets: Map<string, CallSheet>; revisions: Map<string, SheetRevision[]>; nameOf: (uid: string | null) => string; refresh: () => void
+  sheets: Map<string, CallSheet>; nameOf: (uid: string | null) => string; refresh: () => void
   /** Publishes every locked sheet that is not published yet (the page builds each sheet's copy). */
   publishAll: () => Promise<void>
 }) {
@@ -50,13 +50,17 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
     const batch = crypto.randomUUID()
     const uploaded: string[] = []
     try {
+      if (publishedCount < total) { setBusy('Publishing'); await publishAll() }
+      // the published copies, read fresh (publishing may just have made some)
+      const { data: copies, error: ce } = await supabase.from('call_sheet_revisions').select('sheet_id, snapshot, published_by, published_at').in('sheet_id', rows.map((r) => r.sheet!.id))
+      if (ce) throw ce
+      const copyOf = new Map((copies ?? []).map((c) => [c.sheet_id as string, c as { snapshot: SheetSnapshot; published_by: string | null; published_at: string }]))
       const files: { sheet_id: string; path: string }[] = []
       for (const [i, r] of rows.entries()) {
         setBusy(`PDF ${i + 1} of ${rows.length}`)
-        const revs = revisions.get(r.sheet!.id) ?? []
-        const latest = revs[revs.length - 1]
-        if (!latest) throw new Error('A call sheet is not published.')
-        const blob = await callSheetPdf(latest.snapshot, { size: 'a4', sentBy: nameOf(latest.published_by), sentAt: latest.published_at, locked: true })
+        const copy = copyOf.get(r.sheet!.id)
+        if (!copy) throw new Error('A call sheet is not published.')
+        const blob = await callSheetPdf(copy.snapshot, { size: 'a4', sentBy: nameOf(copy.published_by), sentAt: copy.published_at, locked: true })
         const path = `${pid}/${batch}/day-${r.no}.pdf`
         const { error: ue } = await supabase.storage.from('callsheet-mail').upload(path, blob, { contentType: 'application/pdf' })
         if (ue) throw ue
@@ -66,7 +70,7 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
       const { error: e } = await supabase.rpc('send_call_sheets', { sid: block.id, batch, files })
       if (e) throw e
       kickEmail()
-      setOpen(false); void log.refetch()
+      setOpen(false); refresh(); void log.refetch()
     } catch (e) {
       if (uploaded.length) void supabase.storage.from('callsheet-mail').remove(uploaded)
       setError(friendlyError(e))
@@ -83,7 +87,7 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
           <h2 className="lb-heading" style={{ margin: 0 }}>Call sheets of {block.name}</h2>
           <span className="lb-caption">
             {total === 0 ? 'No call sheets in this block yet.' : `${lockedCount} of ${total} locked, ${publishedCount} of ${total} published.`}
-            {' '}{allPublished ? 'Everything is published and can be sent.' : 'When every call sheet is locked, the block locks too. They are sent only when all of them are published, all at once.'}
+            {' '}{allLocked ? (allPublished ? 'Everything is published and can be sent.' : 'Everything is locked. Sending publishes them and emails them all at once.') : 'Lock every call sheet to send them. They are sent all at once.'}
             {noSheet > 0 ? ` ${noSheet} shoot ${noSheet === 1 ? 'day has' : 'days have'} no call sheet.` : ''}
           </span>
         </div>
@@ -91,7 +95,7 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
           {total > 0 && !allLocked && <button className="lb-btn" disabled={busy !== null} onClick={() => void setLock(true)}>Lock all call sheets</button>}
           {allLocked && <LockButton locked noun="all call sheets" disabled={busy !== null} onClick={() => (publishedCount > 0 ? setConfirmUnlock(true) : void setLock(false))} />}
           <button className="lb-btn" disabled={!allLocked || allPublished || busy !== null} onClick={() => void doPublishAll()}>{busy === 'publish' ? 'Publishing' : 'Publish all'}</button>
-          <button className="lb-btn lb-btn--primary" disabled={!allPublished || busy !== null} onClick={() => { setError(null); setOpen(true) }}>Send call sheets</button>
+          <button className="lb-btn lb-btn--primary" disabled={!allLocked || busy !== null} title={allLocked ? undefined : 'Lock every call sheet first'} onClick={() => { setError(null); setOpen(true) }}>Send call sheets</button>
         </span>
       </div>
       {error && !open && <p className="lb-error" role="alert">{error}</p>}
@@ -109,7 +113,7 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
         <Dialog title="Send call sheets" onClose={() => { if (busy === null) setOpen(false) }}>
           <div className="lb-stack">
             <p>
-              Send all {rows.length} call sheet{rows.length === 1 ? '' : 's'} of {block.name} to {preview.isLoading ? '…' : people} {people === 1 ? 'person' : 'people'}. Everyone on the project gets one email with all the sheets as PDF files.
+              {publishedCount < total ? 'This publishes the call sheets that are not published yet, then sends' : 'Send'} all {rows.length} call sheet{rows.length === 1 ? '' : 's'} of {block.name} to {preview.isLoading ? '…' : people} {people === 1 ? 'person' : 'people'}. Everyone on the project gets one email with all the sheets as PDF files.
             </p>
             {preview.data && people > left && <p className="lb-caption"><Icon name="warn" /> Today's limit leaves room for {left} emails. The rest go out tomorrow.</p>}
             {error && <p className="lb-error" role="alert">{error}</p>}

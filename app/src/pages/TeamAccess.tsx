@@ -3,7 +3,7 @@ import { DepartmentRequestsPanel, ScheduleDrafts } from '../components/AccessReq
 import { useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Ctx } from '../components/ProjectLayout'
-import { Badge, Choice, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
+import { Badge, Choice, CollapseCard, Dialog, EmptyState, Field, Icon, rowOpen, useAction } from '../components/ui'
 import { canEditCrewFor } from '../lib/castcrew'
 import { friendlyError } from '../lib/errors'
 import { kickEmail } from '../lib/email'
@@ -90,8 +90,7 @@ function InviteByEmail({ b, pid }: { b: Bundle; pid: string }) {
     if (ok) { setEmail(''); setRole(''); void roles.refetch(); refresh() }
   }
   return (
-    <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Invite by email">
-      <h2 className="lb-heading" style={{ margin: 0 }}>Invite by email</h2>
+    <CollapseCard id="invite" title="Invite by email">
       <p className="lb-caption">Heads of department are the only people added by email. Everyone else joins with a join code. Give the email address, the department and the role; all three are needed. Someone already on the project becomes head at once. They get an email with the invitation; they need to sign up or sign in with that address.</p>
       <form className="lb-stack" onSubmit={send}>
         <div className="lb-shotgrid">
@@ -113,7 +112,7 @@ function InviteByEmail({ b, pid }: { b: Bundle; pid: string }) {
         {note && <p className="lb-caption" role="status">{note}</p>}
         <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={act.busy || !ready}>{act.busy ? 'Inviting' : 'Invite'}</button></div>
       </form>
-    </section>
+    </CollapseCard>
   )
 }
 
@@ -131,11 +130,7 @@ function JoinRequests({ pid }: { pid: string }) {
     for (const k of ['join-requests', 'project', 'castcrew', 'invites-codes']) void qc.invalidateQueries({ queryKey: [k, pid] })
   }
   return (
-    <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Requests to join">
-      <div className="lb-spread">
-        <h2 className="lb-heading" style={{ margin: 0 }}>Requests to join</h2>
-        {list.length > 0 && <Badge kind="stale">{list.length} waiting</Badge>}
-      </div>
+    <CollapseCard id="join-requests" title="Requests to join" defaultOpen={list.length > 0} aside={list.length > 0 ? <Badge kind="stale">{list.length} waiting</Badge> : undefined}>
       {error && <p className="lb-error" role="alert">{error}</p>}
       {list.length === 0 ? <p className="lb-caption">No one is waiting. When someone enters a join code they appear here, and you approve or decline them.</p> : (
         <ul className="lb-unlist">
@@ -154,7 +149,7 @@ function JoinRequests({ pid }: { pid: string }) {
           ))}
         </ul>
       )}
-    </section>
+    </CollapseCard>
   )
 }
 
@@ -291,13 +286,7 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
   const now = Date.now()
 
   return (
-    <section className="lb-box">
-      <div className="lb-section-pad lb-spread" style={{ borderBottom: '1px solid var(--rule)' }}>
-        <h2 className="lb-heading">{team.name}</h2>
-        <span className="lb-row">
-          <span className="lb-caption">{members.length} {members.length === 1 ? 'person' : 'people'}</span>
-        </span>
-      </div>
+    <CollapseCard id={`team-${team.id}`} title={team.name} aside={<span className="lb-caption">{members.length} {members.length === 1 ? 'person' : 'people'}</span>}>
       {members.length === 0 && <div className="lb-section-pad"><EmptyState title="Nobody on this team yet">Invite the head of department by email; join codes follow.</EmptyState></div>}
       {members.map((p) => (
         <div key={p.id} className="lb-tr is-click" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }} {...rowOpen(() => setManaging(p))}>
@@ -374,7 +363,7 @@ function TeamCard({ team, b, pid, invites, codes }: { team: Team; b: Bundle; pid
           <AdToggle team={team} pid={pid} />
         </div>
       )}
-    </section>
+    </CollapseCard>
   )
 }
 
@@ -474,9 +463,8 @@ function Matrix({ b, pid }: { b: Bundle; pid: string }) {
   }
   const cols = `150px repeat(${SECTION_KEYS.length}, minmax(96px, 1fr))`
   return (
-    <section className="lb-box">
-      <div className="lb-section-pad lb-stack">
-        <h2 className="lb-heading">What each team can see</h2>
+    <CollapseCard id="matrix" title="What each team can see">
+      <div className="lb-stack">
         <p className="lb-caption">None hides the section's contents, View lets the team read it, Edit lets the head of department and people they give Read, Write change it. Everyone always sees scene numbers and headings.</p>
         {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       </div>
@@ -505,7 +493,7 @@ function Matrix({ b, pid }: { b: Bundle; pid: string }) {
         <div style={{ flex: 1, minWidth: 200 }}><Field label="New team" value={name} onChange={(e) => setName(e.target.value)} placeholder="Stunts" /></div>
         <button className="lb-btn" disabled={act.busy || !name.trim()}><Icon name="plus" /> Add team</button>
       </form>
-    </section>
+    </CollapseCard>
   )
 }
 
@@ -562,9 +550,8 @@ function ScriptSharing({ b, pid }: { b: Bundle; pid: string }) {
   }
 
   return (
-    <section className="lb-box">
-      <div className="lb-section-pad lb-stack">
-        <h2 className="lb-heading">Who reads the script</h2>
+    <CollapseCard id="script-sharing" title="Who reads the script">
+      <div className="lb-stack">
         <p className="lb-caption">Everyone sees scene numbers and headings. Action and dialogue show only to the admins and people you choose here. A scene added later, such as 42A, is not shared automatically with people who hold selected scenes.</p>
       </div>
       {people.length === 0 && <div className="lb-section-pad"><EmptyState title="No members yet">People who join as members appear here.</EmptyState></div>}
@@ -601,6 +588,6 @@ function ScriptSharing({ b, pid }: { b: Bundle; pid: string }) {
           </div>
         </Dialog>
       )}
-    </section>
+    </CollapseCard>
   )
 }

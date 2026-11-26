@@ -89,7 +89,7 @@ async function drawingPng(): Promise<Blob> {
   } finally { URL.revokeObjectURL(url) }
 }
 
-function DiagramDialog({ pid, diagram, fixtures, practicals, sceneOptions, defaultScene, onClose, onSaved }: {
+export function DiagramDialog({ pid, diagram, fixtures, practicals, sceneOptions, defaultScene, onClose, onSaved }: {
   pid: string; diagram: Diagram | null; fixtures: Fixture[]; practicals: Practical[]; sceneOptions: { id: string; label: string }[]; defaultScene: string; onClose: () => void; onSaved: () => void
 }) {
   const { b } = useOutletContext<Ctx>()

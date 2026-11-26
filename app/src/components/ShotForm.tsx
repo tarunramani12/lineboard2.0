@@ -20,10 +20,12 @@ export interface ShotFormProps {
   onClose: () => void
   onSaved: () => void
   openShot: (id: string) => void
+  /** Shown right under the Description field (the frame, and the lighting diagram). */
+  belowDescription?: React.ReactNode
 }
 
 /** The shot's details form. It draws no dialog of its own: ShotWorkspace puts it in the shot dialog. */
-export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClose, onSaved, openShot }: ShotFormProps) {
+export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClose, onSaved, openShot, belowDescription }: ShotFormProps) {
   const { b, pid } = useOutletContext<Ctx>()
   const [shot, setShot] = useState(() => (shot0 ? { ...shot0, size: sizeName(shot0.size) } : shot0))   // the version my changes are measured against; replaced when I merge
   const mine = teamsIEdit(b)
@@ -153,6 +155,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
         <p className="lb-caption">{scene.heading || 'No heading yet'}{!ownerEd && shot ? ' · read only: you cannot change this shot' : ''}</p>
 
         {field('sh-desc', 'Description', <input id="sh-desc" className="lb-input" value={draft.description} maxLength={500} disabled={ro(ownerEd)} onChange={(e) => set('description', e.target.value)} placeholder="Wide of the kitchen, Anna at the sink" />)}
+        {belowDescription}
         <div className="lb-shotgrid">
           {field('sh-size', 'Shot size', <Choice id="sh-size" noun="shot size" value={draft.size} options={opts('size', SIZES)} disabled={ro(ownerEd)} onChange={(v) => set('size', v)} />)}
           {field('sh-type', 'Shot type', <Choice id="sh-type" noun="shot type" value={draft.shot_type} options={opts('shot_type', SHOT_TYPES)} disabled={ro(ownerEd)} onChange={(v) => set('shot_type', v)} />)}

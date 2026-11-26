@@ -275,7 +275,7 @@ export default function Shots() {
                         + (drag?.id === s.id ? ' is-dragging' : '') + (drag?.over === s.id ? (drag.after ? ' drop-after' : ' drop-before') : '')}
                       {...rowOpen(() => setDlg({ shotId: s.id, sceneId: sc.id, after: null }))}
                       onPointerDown={(e) => armRowDrag(e, (el, id) => beginDrag(el, id, s), editable && !omitted)}>
-                      <button type="button" className="lb-shotthumb" aria-label={`Open the frame for shot ${shotLabel(sc, si, i + 1)}`} onClick={() => setDlg({ shotId: s.id, sceneId: sc.id, after: null, tab: 'frame' })}>
+                      <button type="button" className="lb-shotthumb" aria-label={`Open shot ${shotLabel(sc, si, i + 1)}`} onClick={() => setDlg({ shotId: s.id, sceneId: sc.id, after: null, tab: 'details' })}>
                         <FrameThumb small frame={frames.get(s.id)} urls={urls} offline={!online} ratio={ratio} />
                       </button>
                       <span className="lb-shotno">{shotLabel(sc, si, i + 1)}</span>

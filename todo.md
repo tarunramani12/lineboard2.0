@@ -2,7 +2,41 @@
 
 The single list of open tasks. Read it at the start of every session, tick items when done, add new ones as they come up. Never put keys, secrets or passwords here.
 
-Last updated: 2026-11-22
+Last updated: 2026-11-25
+
+## IMPORTANT, PARKED: promote the app by website request (owner, 2026-11-25)
+Owner will come back to this. No app change is wanted: what blocked people see in the app stays as it is.
+
+**Idea.** No payment scheme yet, so promote LineBoard as free use of the app for a film project, aimed at new filmmakers who have no form of film project management. The promotion lives on the owner's website (not in this repo). The website promotes the app; crew who join projects in the app find their way back to the website.
+
+**What already exists (no new database work).** Migration 0040: sign-up, join codes, email invites and membership are open to everyone (joining someone else's project needs no approval). Creating a project needs the person's VERIFIED email in table `project_creators` (`allowed` 1 by default); `app_settings.project_creation_restricted` is on. This also protects the free Supabase tier.
+
+**Deliverables**
+- [ ] Website write-up in `docs/website-copy.md`, ready to paste. Written for first-time and early-career filmmakers (student films, shorts, first features). Plain words, no jargon, no emoji, no exclamation marks. Parts: headline (free film project management for your first films, and what it replaces: scattered documents, spreadsheets, group chats); who it is for; what you get in film order (script with Final Draft, Fountain, PDF and Word import, scene numbers and revisions; shot list; storyboard; breakdown; cast and crew; schedule; props and equipment; call sheets with revisions and PDFs; department PDFs; team permissions); why it helps a beginner (it teaches the professional workflow while you use it); two ways in (join a crew with a code, no approval; or request access to run your own project, free, with a credit in return); a demo placeholder (60 to 90 second screen recording plus 3 or 4 screenshots, script to call sheet); fine print (free in early access, limited spots, personal reply). Check every feature named against `app/src/lib/sections.ts` so nothing hidden or unfinished is promised.
+- [ ] Request-access box. A button on the website opens a box styled like an existing box on the owner's website (need to see how it is built: the website files or a link to the live page; if not available, deliver the box as plain text and fields). Fields with helper text: name; the email you will sign up with (must match); project title; type and length; stage; your role; crew size and shoot dates; "tell me about your project and how LineBoard would help you"; the credit agreement (below); a short privacy notice; a confirmation message after sending. The message is emailed to the owner, who allows or declines.
+- [ ] Credit term (owner idea). The box shows read-only agreement text and a required tick box; Send stays disabled until it is ticked. Draft wording, to confirm: "By sending this request I agree that, if I am given access, I will credit LineBoard (lineboard.app) in the end credits of my film, or in its description where it is published, for projects I run with it. I understand my access may be ended if I do not." The same text is appended to the end of the email the owner receives, added by the form handler so it cannot be skipped, with the date and time. That is the record of consent.
+- [ ] Legal notes (general information, not legal advice; the owner asked whether this is legal and the answer was yes, it is a common deal, like attribution licences): a required tick box plus a copy in the email is a normal click-to-agree record. Make the credit specific (suggested line "Planned with LineBoard, lineboard.app"); allow for festival or platform limits and unreleased films ("where reasonably possible", "if the film is released"); name the remedy as ending access (suing over a missing credit is not practical); add a short privacy notice because names and emails are collected (hosting is in the EU, so EU rules on personal data and fair terms for individuals apply); repeat the credit term in one sentence in the approval reply. Optional: an attorney check through the Rocket Lawyer connector, only if the owner asks (it shares the wording with them).
+- [ ] Owner routine per request: read the email; reply (with the one-sentence credit reminder); in the Supabase Table Editor, table `project_creators`, insert the person's email with `allowed` 1; tell them to sign up or use Google with that exact email (the verified-email match is what unlocks New project). Keep a simple list of who asked and what they shoot.
+- [ ] Promotion: post the write-up and demo in filmmaker communities and film schools (r/indiefilm, r/filmmakers, Discord groups, local film groups), linking to the website.
+- [ ] Decisions still open: which email address receives the requests; where the website lives and how the existing box is built; final credit wording.
+
+**Verification when done.** Copy checked against the real section list and the sign-up rules; if the website files are available, render the box locally at desktop and phone width, confirm Send is disabled until the box is ticked and the agreement text is appended to the email.
+
+**Not doing.** App changes (including the note blocked people see), payments, an in-app request form with its own table. Full plan file: `/Users/tarun/.claude/plans/i-want-my-app-joyful-snail-of-28cb9489-856e-4546-935d-f6632add6fc9.md`.
+
+## Deployed 2026-11-26 (ff6b154c)
+- [x] Everything from today deployed (shot window, fixed-size pop-ups, camera report sheet, dropdown look, camera and makeup icons, Team and access cards). Review fixes: hooks called after an early return on the Script and Cast and crew pages (could crash when access changed), a no-op comparison in the camera PDF. Lint has no errors (warnings remain), 190 unit tests and all database suites pass.
+- [x] Installed-app updates: `lib/updates.ts` asks for a new version when the app opens, returns to the front, and every 10 minutes, and reloads on the next return to the front once a new version is active. [ ] Owner: the first update to reach the home-screen app is still the slow old way; later ones should be fast. Check after the next deploy.
+- [x] Committed and deployed 2026-11-26 (owner asked). Not looked at in a browser: everything from today.
+
+## Camera report as a paper sheet (2026-11-26)
+- [x] The roll's facts and the takes table sit on one paper sheet (title, boxed header fields, ruled table, notes). `RowsEditor` got a `sheet` option (CSS grid, `.lb-gt`): one line per take from 1280px wide, two lines below that (sideways scroll under about 690px). + Add take and Continue scene / New scene are unchanged. tsc, 190 tests, build pass.
+- [ ] NOT looked at in a browser, NOT committed, NOT deployed: check on a desktop, iPad landscape and portrait, and a phone; light and dark; a read-only person (no row buttons). Camera test and Lighting tables keep the old look (could get the same sheet if wanted).
+
+## Shot window changes (2026-11-26)
+- [x] Frame now sits in Details under the Description with an Edit (or View) button; it opens on a full page and closing returns to the shot window (no separate Frame tab). The row thumbnail opens Details. Lighting diagrams of the scene sit under the frame with the same Edit button (Add a diagram for Lighting editors); the Lighting tab shows them with the fixture key. The shot window keeps one size on every tab (`lb-dialog--fixed`). People who may edit a department see an Edit button in that department's tab (goes to its page: Breakdown, Makeup and hair, Continuity and Mood board open on this scene); everyone else keeps the read only view and the Open link. tsc, 190 unit tests and the build pass.
+- [ ] NOT looked at in a browser, NOT committed, NOT deployed: Details with a frame, Edit and close back to the window, fixed size across tabs on iPad and phone, a lighting diagram Edit from a shot, an editor and a viewer in each department tab
+- [ ] Decide: Camera, Cast, Schedule, Locations, Props and Gear Edit buttons open the page, not a row for this scene (no scene filter on those pages yet)
 
 ## Full-page editors (2026-11-25)
 - [x] Lighting diagram and Storyboard frame now open as a full page like the script editor: Save and a close cross at the top right, asks before closing with unsaved changes (`components/FullPage.tsx`). Lighting diagrams have a Pen, Eraser, Undo stroke and Clear drawing (strokes saved inside the diagram's shapes, no migration). tsc, 186 unit tests and the build pass.
@@ -15,7 +49,7 @@ Last updated: 2026-11-22
 - [ ] Decide: lock Lighting and grip out of the old Gear page too (it has its own gear list now)
 - [ ] Browser test with a confirmed test account after 0064: a camera head adds a gear item and ticks Out and In, a roll with takes (scene picker, copy row), a camera test with clips, a lighting diagram drawn on the iPad with a finger and a pencil (place, move, turn, copy, delete, fixture key row added for a numbered light), Picture and PDF downloads, the Camera and Lighting tabs in a shot, a cast member sees neither, phone width of the typed-into tables
 - [ ] Optional: copy a gear list from an earlier block; pictures on camera test clips; the diagram drawing inside the PDF
-- [ ] Team and access: use the collapsible cards (`CollapseCard`) like Export and settings and Account settings (owner, 2026-11-22)
+- [x] Team and access uses collapsible cards (`CollapseCard`) for Invite by email, Requests to join (open when someone waits), each team, What each team can see, Who reads the script, Who sees draft blocks (2026-11-26; tsc, tests, build pass; NOT looked at in a browser, NOT deployed)
 - [x] Committed 2343fc9 (2026-11-25, not pushed)
 - [x] Shot dialog tab order: Details, Frame, Continuity, then Cast, Makeup and hair, Where and when, Needs, Moodboard (tsc and tests pass; NOT looked at in a browser, NOT deployed)
 - [ ] Lighting and grip section: gear list (own table like the camera checklist: item, category, qty, size/rating, serial no., supplier, prep and return date, Out, In, scenes, notes) and Lighting diagram table (one row per diagram, several per scene; opens a drawing area plus setup facts, fixture key and practicals). Fields suggested 2026-11-22, owner has not approved them yet
@@ -143,6 +177,12 @@ Built and browser-tested 2026-11-14: database (0038, 0039 applied), page, photos
 - [x] Committed and pushed df131f4 (2026-11-16)
 - [ ] Move the repeated inline styles (CallSheets 31, TeamAccess 29, Schedule 17, Items 15) into classes
 - [ ] Owner to check on devices: the page bar on the Script, Shot list and Storyboard (phone and tablet), the pop-up windows (Escape, phone), the round chips now with small corners
+
+## Parked: production money (budget, costs) feature (2026-11-26, come back later)
+- [ ] Owner wants something that works well with budgeting, costs and other production items. Not started, no scope chosen yet.
+- State today: no budget, rates, actuals or cost reports. Money was removed from Locations (0058) and price fields are hidden on Props and Gear (the `schedule_item_costs` table and `can_see_costs`, limited to Production, owner and admins, still exist).
+- Data it could draw on: shoot days (crew-days), Cast and crew with departments, Gear per department per block, Locations, schedule blocks.
+- Questions to settle when we return: (1) scope: Budget with actuals, cost tracking only, or a full production office (purchase orders, expenses, receipts, deal memos, daily cost reports); (2) numbers: typed by hand with suggestions, fully manual, or calculated from the schedule. Keep money in one place, not scattered across pages.
 
 ## Later / waiting
 - [ ] Delete the unused `u6835386282@id.gle` Google account (myaccount.google.com, Data & privacy, Delete your Google Account). Owner, after the Gmail account exists.

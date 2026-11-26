@@ -1394,3 +1394,58 @@ html, body { overflow-x: clip; }
 .lb-fp-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 1100px; margin: 0 auto; padding: 16px; }
 .lb-se-scroll:has(.lb-fp-body) { padding-bottom: 40px; }
 .lb-se-top .lb-actions-inline { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* The shot window keeps one size whichever tab is open; the tab's content scrolls inside it. */
+.lb-dialog--fixed { height: min(92vh, 880px); max-height: 92vh; overflow-y: auto; }
+.lb-shotframe { display: flex; gap: 12px; align-items: flex-start; }
+.lb-shotframe > .lb-shotpic { flex: 1 1 auto; max-width: 420px; }
+.lb-shotpic { width: 100%; max-width: 420px; }
+.lb-shotpic canvas, .lb-shotpic svg, .lb-shotpic img { max-width: 100%; }
+@media (max-width: 639px) { .lb-dialog--fixed { height: 92vh; } .lb-shotframe { flex-direction: column; } }
+
+/* Camera report: a sheet of paper with a ruled form. One line per take on a big screen, two lines below 1280px. */
+.lb-camsheet { --rule-ink: color-mix(in srgb, var(--ink) 50%, transparent); width: 100%; max-width: 1600px; margin: 0 auto; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 14px; background: var(--paper); color: var(--ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
+.lb-camtitle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.lb-camtitle b { font-family: var(--font-display); font-size: 22px; letter-spacing: .08em; text-transform: uppercase; }
+.lb-camtitle span { font-size: 14px; color: var(--ink-muted); }
+.lb-camhead { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--rule-ink); border-left: 1px solid var(--rule-ink); }
+.lb-camhead .lb-field { gap: 0; padding: 4px 8px; border-right: 1px solid var(--rule-ink); border-bottom: 1px solid var(--rule-ink); }
+.lb-camhead .lb-field label { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-subtle); }
+.lb-camhead .lb-input { border: 0; border-radius: 0; background: transparent; padding: 0; min-height: 32px; box-shadow: none; }
+.lb-camsheet .lb-textarea { border-radius: 0; border: 1px solid var(--rule-ink); background: transparent; }
+.lb-gt { overflow-x: auto; }
+.lb-gt table { display: block; min-width: 684px; width: 100%; background: transparent; border-radius: 0; border-top: 1px solid var(--rule-ink); border-left: 1px solid var(--rule-ink); }
+.lb-gt thead, .lb-gt tbody { display: block; }
+.lb-gt tr { display: grid; grid-template-columns: var(--cols); }
+.lb-gt th, .lb-gt td { min-width: 0; border-right: 1px solid var(--rule-ink); border-bottom: 1px solid var(--rule-ink); padding: 0; }
+.lb-gt th { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; font-size: 10px; padding: 6px 2px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.lb-gt .lb-cell { font-size: 13px; padding: 0 4px; min-height: 38px; text-overflow: ellipsis; }
+.lb-gt td:has(.lb-cellcheck) { display: flex; align-items: center; justify-content: center; }
+.lb-gt td.lb-rowtools { width: auto; display: flex; align-items: center; justify-content: center; padding: 0; }
+.lb-gt td.lb-rowtools .lb-iconbtn { width: 36px; height: 36px; }
+.lb-gt .lb-gt-empty { grid-column: 1 / -1; }
+@media (max-width: 1279px) {
+  .lb-gt tr { grid-template-columns: repeat(9, minmax(76px, 1fr)); }
+  .lb-gt tr > :nth-child(n+10) { border-top: 0; }
+}
+@media (max-width: 639px) { .lb-camsheet { padding: 12px; } }
+
+/* Dropdowns everywhere share one look: the app's caret, no system arrow, the same corners and focus ring. Table cells get the caret but stay flat. */
+select.lb-cell {
+  appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 22px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
+}
+select.lb-cell:disabled { cursor: default; opacity: 1; background-image: none; padding-right: 8px; }
+select.lb-input:disabled { background-image: none; }
+.lb-camhead select.lb-input { padding: 0 22px 0 0; background-position: calc(100% - 9px) 50%, calc(100% - 5px) 50%; }
+select option { background: var(--paper); color: var(--ink); }
+select.lb-input { border-radius: var(--radius-md); font-weight: 500; }
+@media (hover: hover) { select.lb-input:not(:disabled):hover { border-color: var(--ink); } }
+
+/* The frame and the lighting diagram in the shot window sit in the middle, the Edit button beside them. */
+.lb-shotframe { justify-content: center; align-items: center; }
+.lb-shotframe > .lb-shotpic { flex: 0 1 420px; margin: 0; }
+.lb-tabbody .lb-shotpic { margin-left: auto; margin-right: auto; }
+.lb-shotframe > .lb-shotpic { margin-left: 0; margin-right: 0; }
+.lb-shotpic .lb-frame { display: block; margin: 0 auto; }

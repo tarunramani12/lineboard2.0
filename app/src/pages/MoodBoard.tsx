@@ -140,7 +140,7 @@ export default function MoodBoardPage() {
   const q = useMoodBoards(pid)
   const scenesQ = useScenes(pid)
   const [sp, setSp] = useSearchParams()
-  const [scene, setScene] = useState('')
+  const [scene, setScene] = useState(() => sp.get('scene') ?? '')
   const act = useAction()
   const sceneOptions = useMemo(() => sceneChoices((scenesQ.data ?? []).filter((s) => s.status === 'active')), [scenesQ.data])
   const paths = useMemo(() => [...(q.data?.images.values() ?? [])].flat().map((i) => i.image_path), [q.data])

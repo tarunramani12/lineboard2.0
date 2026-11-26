@@ -162,7 +162,7 @@ function LocationDialog({ loc, data, canEdit, seeContacts, startTab, onClose, on
   const tabProps = current ? { loc: current, data, canEdit, pid, refresh } : null
 
   return (
-    <Dialog bare wide title={loc ? 'Location' : 'New location'} onClose={onClose}>
+    <Dialog bare wide fixed title={loc ? 'Location' : 'New location'} onClose={onClose}>
         <div className="lb-spread">
           <h2 className="lb-heading" style={{ margin: 0 }}>{loc ? (current?.name || 'Location') : 'Add a location'}</h2>
           <span className="lb-row">{locked && <Badge kind="locked">Locked</Badge>}</span>

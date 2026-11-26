@@ -57,7 +57,7 @@ const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', slate: '', take: '
 const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])) }) as RowData
 
 function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[]): Report {
-  const facts = [`Camera ${r.camera || '-'}`, r.roll && `Roll ${r.roll}`, r.body && r.body, r.codec && r.codec, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `WB ${r.white_balance} K`, r.look_lut && `LUT ${r.look_lut}`].filter(Boolean).join('   ')
+  const facts = [`Camera ${r.camera || '-'}`, r.roll && `Roll ${r.roll}`, r.body, r.codec, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `WB ${r.white_balance} K`, r.look_lut && `LUT ${r.look_lut}`].filter(Boolean).join('   ')
   const crew = [r.report_date && fmt(r.report_date)].filter(Boolean).join('   ')
   const cols = [['Scene', 14], ['Slate', 6], ['Take', 5], ['Lens', 7], ['T-stop', 6], ['Filter', 8], ['ND', 5], ['ISO', 6], ['Shutter', 7], ['WB', 6], ['TC in', 9], ['TC out', 9], ['Focus', 7], ['Snd', 6], ['Circ', 5], ['NG', 4], ['Notes', 16]] as const
   const sceneLabel = (id: string | null) => scenes.find((s) => s.id === id)?.label.split('  ')[0] ?? ''
@@ -168,8 +168,10 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
         <div className="lb-banner" role="alert"><span>Delete roll {f.roll || '(no number)'} and its {rows.length} takes? This cannot be undone.</span>
           <span className="lb-row"><button className="lb-btn lb-btn--sm" onClick={() => setConfirmDelete(false)}>Keep it</button><button className="lb-btn lb-btn--sm lb-btn--danger" onClick={() => void deleteRoll()}>Delete the roll</button></span></div>
       )}
-      <section className="lb-card lb-stack" aria-label="Roll details" style={{ padding: 16 }}>
-        <div className="lb-shotgrid">
+      <div className="lb-camsheet">
+      <div className="lb-camtitle"><b>Camera report</b><span>{b.project.name}</span></div>
+      <section aria-label="Roll details">
+        <div className="lb-camhead">
           {head('cr-roll', 'Card / roll no.', 'roll', { max: 60 })}
           <div className="lb-field"><label htmlFor="cr-cam">Camera</label>
             <select id="cr-cam" className="lb-input" value={f.camera} disabled={!canEdit} onChange={(e) => setHead('camera', e.target.value)}>{CAMERA_LETTERS.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
@@ -183,7 +185,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
           {head('cr-lut', 'Look / LUT', 'look_lut')}
         </div>
       </section>
-      <RowsEditor label="Takes" cols={TAKE_COLS} rows={rows} onChange={change} blank={blankTake} disabled={!canEdit} sceneOptions={sceneOptions} addLabel="+ Add take" noCopy onAdd={plus}
+      <RowsEditor label="Takes" cols={TAKE_COLS} rows={rows} onChange={change} blank={blankTake} disabled={!canEdit} sceneOptions={sceneOptions} addLabel="+ Add take" noCopy sheet onAdd={plus}
         extra={asking ? (
           <span className="lb-row" role="group" aria-label="Add a take">
             <span className="lb-caption">New take:</span>
@@ -193,6 +195,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
           </span>
         ) : null} />
       <div className="lb-field"><label htmlFor="cr-notes">Notes</label><textarea id="cr-notes" className="lb-input lb-textarea" rows={2} maxLength={2000} value={f.notes} disabled={!canEdit} onChange={(e) => setHead('notes', e.target.value)} /></div>
+      </div>
       <p className="lb-caption">Last edited {new Date(report.updated_at).toLocaleString()}.</p>
     </>
   )

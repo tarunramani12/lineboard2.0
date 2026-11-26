@@ -10,13 +10,15 @@ export interface ColDef {
  * A table you type straight into: one row per take, clip, fixture or practical. Each column is a text box, a tick, a scene choice or Pass / Fail.
  * The table scrolls sideways when it is wider than the screen. Row order is the order shown; Copy repeats a row below it (handy for the next take).
  */
-export function RowsEditor({ label, cols, rows, onChange, blank, disabled, sceneOptions = [], addLabel = 'Add row', copyKeys, onAdd, extra, noCopy }: {
+export function RowsEditor({ label, cols, rows, onChange, blank, disabled, sceneOptions = [], addLabel = 'Add row', copyKeys, onAdd, extra, noCopy, sheet }: {
   label: string; cols: ColDef[]; rows: RowData[]; onChange: (rows: RowData[]) => void; blank: () => Omit<RowData, 'id'>
   disabled?: boolean; sceneOptions?: { id: string; label: string }[]; addLabel?: string
   /** Columns a copied row carries over (the rest start empty); all of them when omitted. */
   copyKeys?: string[]
   /** Replaces what the add button does (the page adds the row itself) and `extra` is drawn next to it (for example a question). */
   onAdd?: () => void; extra?: React.ReactNode; noCopy?: boolean
+  /** Draw it as a ruled paper form: every column visible on one line on a big screen, two lines on a phone or tablet. */
+  sheet?: boolean
 }) {
   const set = (i: number, key: string, v: string | boolean) => onChange(rows.map((r, n) => (n === i ? { ...r, [key]: v } : r)))
   const add = () => (onAdd ? onAdd() : onChange([...rows, { id: newId(), ...blank() }]))
@@ -28,11 +30,11 @@ export function RowsEditor({ label, cols, rows, onChange, blank, disabled, scene
   }
   return (
     <div className="lb-stack" style={{ gap: 8 }}>
-      <div className="lb-scroll-x lb-rows">
-        <table aria-label={label}>
-          <thead><tr>{cols.map((c) => <th key={c.key} scope="col" style={{ minWidth: c.w ?? 90 }}>{c.label}</th>)}{!disabled && <th scope="col"><span className="lb-sr">Row actions</span></th>}</tr></thead>
+      <div className={'lb-scroll-x lb-rows' + (sheet ? ' lb-gt' : '')}>
+        <table aria-label={label} style={sheet ? ({ '--cols': `${cols.map((c) => `minmax(0, ${((c.w ?? 90) / 10).toFixed(1)}fr)`).join(' ')} ${disabled ? '0px' : noCopy ? '40px' : '76px'}` } as React.CSSProperties) : undefined}>
+          <thead><tr>{cols.map((c) => <th key={c.key} scope="col" style={sheet ? undefined : { minWidth: c.w ?? 90 }}>{c.label}</th>)}{!disabled && <th scope="col"><span className="lb-sr">Row actions</span></th>}</tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={cols.length + 1} className="lb-caption" style={{ padding: 12 }}>Nothing here yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={cols.length + 1} className="lb-caption lb-gt-empty" style={{ padding: 12 }}>Nothing here yet.</td></tr>}
             {rows.map((r, i) => (
               <tr key={r.id}>
                 {cols.map((c) => (

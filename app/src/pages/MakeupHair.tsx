@@ -214,7 +214,7 @@ function LookDialog({ pid, look, data, people, sceneOptions, defaultTeam, onClos
   const tabs: [Tab, string][] = [['details', 'Details'], ['cast', 'Cast'], ['scenes', 'Scenes'], ['pictures', 'Pictures']]
 
   return (
-    <Dialog bare wide title={look ? 'Edit look' : 'New look'} onClose={onClose}>
+    <Dialog bare wide fixed title={look ? 'Edit look' : 'New look'} onClose={onClose}>
       <h2 className="lb-heading" style={{ margin: 0 }}>{look ? look.name : 'Add a look'}</h2>
       <div className="lb-seg lb-tabs" role="group" aria-label="Parts of this look">
         {tabs.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} aria-current={tab === k ? 'true' : undefined} onClick={() => setTab(k)}>{l}</button>)}

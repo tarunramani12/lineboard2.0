@@ -26,8 +26,8 @@ const paths: Record<string, ReactNode> = {
   s_cast: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5a5 5 0 0 1 4 5.5" /></>,
   s_equipment: <><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 14h18" /></>,
   s_locations: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
-  s_makeup: <><rect x="8" y="15" width="8" height="5" rx="1" /><rect x="9" y="10" width="6" height="5" /><path d="M9 10l6-6v6" /></>,
-  s_camera: <><rect x="3" y="8" width="18" height="11" rx="2" /><circle cx="12" cy="13.5" r="3.2" /><path d="M8 8l1.5-3h5L16 8" /></>,
+  s_makeup: <><path d="M7 3c2 2 2.6 4 2 6H5c-.6-2 0-4 2-6z" /><path d="M5 9h4v3H5z" /><path d="M6.2 12h1.6l-.3 9h-1z" /><rect x="13" y="3" width="8" height="9" rx="4" /><path d="M15.5 6.5v.01M18.5 6.5v.01M15.5 9v.01M18.5 9v.01" strokeWidth="2.2" /><rect x="15.2" y="12" width="3.6" height="9" rx="1.8" /></>,
+  s_camera: <><circle cx="7.5" cy="6" r="2.8" /><circle cx="13.5" cy="6" r="2.8" /><rect x="3" y="10" width="13" height="9" rx="1.5" /><path d="M16 13l5-2.5v8L16 16" /></>,
   s_lighting: <><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" /></>,
   s_continuity: <><rect x="3" y="6" width="12" height="10" rx="1.5" /><rect x="9" y="9" width="12" height="10" rx="1.5" /><path d="M11.5 17l2.5-3 2 2 1.5-1.5 2 2.5" /></>,
   s_props: <><path d="M5.5 13.5h13M7.5 13.5l1 6.5h7l1-6.5" /><path d="M12 13.5V9" /><path d="M12 11.5c-3.4 0-5-1.4-5-4.2 3.4 0 5 1.4 5 4.2z" /><path d="M12 9c0-2.6 1.6-4.2 5-4.2 0 2.8-1.6 4.2-5 4.2z" /></>,
@@ -297,7 +297,7 @@ export function Banner({ kind, lead, children, action }: { kind?: 'alert' | 'qui
  * wide for forms, a bottom sheet on a phone. `bare` leaves out the plain title heading for pages that draw their own header
  * (a title with badges and buttons beside it); `title` is then only the accessible name.
  */
-export function Dialog({ title, children, onClose, sheet, badge, wide, bare, hidden }: { title: string; children: ReactNode; onClose: () => void; sheet?: boolean; badge?: ReactNode; wide?: boolean; bare?: boolean; hidden?: boolean }) {
+export function Dialog({ title, children, onClose, sheet, badge, wide, bare, hidden, fixed }: { title: string; children: ReactNode; onClose: () => void; sheet?: boolean; badge?: ReactNode; wide?: boolean; bare?: boolean; hidden?: boolean; fixed?: boolean }) {
   useEffect(() => {
     if (hidden) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -307,7 +307,7 @@ export function Dialog({ title, children, onClose, sheet, badge, wide, bare, hid
   // drawn straight under the page body, so no parent's layout can move or clip it
   return createPortal(
     <div className={'lb-scrim' + (sheet ? ' lb-scrim--sheet' : '')} style={hidden ? { display: 'none' } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className={'lb-dialog' + (wide ? ' lb-dialog--wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={'lb-dialog' + (wide ? ' lb-dialog--wide' : '') + (fixed ? ' lb-dialog--fixed' : '')} role="dialog" aria-modal="true" aria-label={title}>
         {badge}
         {!bare && <h2>{title}</h2>}
         {children}
@@ -437,9 +437,9 @@ export function Choice({ id, value, onChange, options, disabled, maxLength = 60,
 }
 
 /** A card whose body folds away under its title. Closed until tapped; the choice is remembered for the browser session. */
-export function CollapseCard({ id, title, aside, label, children }: { id: string; title: ReactNode; aside?: ReactNode; label?: string; children: ReactNode }) {
+export function CollapseCard({ id, title, aside, label, defaultOpen, children }: { id: string; title: ReactNode; aside?: ReactNode; label?: string; defaultOpen?: boolean; children: ReactNode }) {
   const key = `lb-card-open:${location.pathname}:${id}`
-  const [open, setOpen] = useState(() => { try { return sessionStorage.getItem(key) === '1' } catch { return false } })
+  const [open, setOpen] = useState(() => { try { const v = sessionStorage.getItem(key); return v === null ? Boolean(defaultOpen) : v === '1' } catch { return Boolean(defaultOpen) } })
   const toggle = () => setOpen((o) => { const n = !o; try { sessionStorage.setItem(key, n ? '1' : '0') } catch { /* not remembered */ } return n })
   const bodyId = useId()
   return (

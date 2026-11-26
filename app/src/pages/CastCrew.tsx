@@ -314,14 +314,6 @@ export default function CastCrew() {
   const sceneText = useMemo(() => new Map([...sceneMap].map(([pidKey, ids]) => [pidKey, ids.map((x) => sceneLabelOf.get(x) ?? '').filter(Boolean)])), [sceneMap, sceneLabelOf])
   const pdf = useReportDownload(fileSafe(b.project.name) + '-cast-and-crew', (size) => buildReportPdf(castCrewReport({ project: b.project.name, size, rows, contacts, withContacts: seeContacts, teams: b.teams, scenes: sceneText })))
 
-  if (st.locked) {
-    return (
-      <>
-        <PageHeader title="Cast and crew" />
-        <EmptyState title="Cast and crew is not open to your team" action={isOwnerOrAdmin(b) ? <Link className="lb-btn" to="../team">Open Team and access</Link> : undefined}>The admin can change this in Team and access.</EmptyState>
-      </>
-    )
-  }
 
   async function detect() {
     setError(null); setNote(null)
@@ -343,6 +335,15 @@ export default function CastCrew() {
   const photoOf = (r: CrewRow) => (r.picture_path ? urls.data?.get(r.picture_path) : undefined)
   const nameOf = (r: CrewRow) => displayName(r) || r.character || r.role || ''
   const roleOf = (r: CrewRow) => (r.kind === 'cast' ? (r.character ? `as ${r.character}` : r.role) : r.role)
+  if (st.locked) {
+    return (
+      <>
+        <PageHeader title="Cast and crew" />
+        <EmptyState title="Cast and crew is not open to your team" action={isOwnerOrAdmin(b) ? <Link className="lb-btn" to="../team">Open Team and access</Link> : undefined}>The admin can change this in Team and access.</EmptyState>
+      </>
+    )
+  }
+
   return (
     <>
       <PageHeader title="Cast and crew"

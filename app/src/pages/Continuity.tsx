@@ -219,7 +219,7 @@ export default function Continuity() {
   const [sp, setSp] = useSearchParams()
   const [open, setOpen] = useState<{ id: string | null } | null>(() => { const id = sp.get('entry'); return id ? { id } : null })
   const [dept, setDept] = useState('')
-  const [scene, setScene] = useState('')
+  const [scene, setScene] = useState(() => sp.get('scene') ?? '')
   const data = q.data ?? EMPTY_CONTINUITY
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['continuity', pid] }) }
   const sceneOptions = useMemo(() => sceneChoices(scenesQ.data ?? []), [scenesQ.data])

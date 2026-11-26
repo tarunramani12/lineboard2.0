@@ -212,17 +212,6 @@ export default function Script() {
   )
   const header = (quick?: ReactNode) => <PageHeader title="Script" info={info} menu={st.locked ? undefined : menuItems} quick={quick} />
 
-  if (st.locked) {
-    return (
-      <>
-        {header()}
-        <EmptyState title="The script is not open to your team"
-          action={isOwnerOrAdmin(b) ? <Link className="lb-btn" to="../team">Open Team and access</Link> : undefined}>
-          The admin can change this in Team and access.
-        </EmptyState>
-      </>
-    )
-  }
 
   // ---- the scene list beside the script
   const wideScreen = useMedia('(min-width: 1200px)')
@@ -302,6 +291,18 @@ export default function Script() {
       )}
     </>
   ) : undefined
+  if (st.locked) {
+    return (
+      <>
+        {header()}
+        <EmptyState title="The script is not open to your team"
+          action={isOwnerOrAdmin(b) ? <Link className="lb-btn" to="../team">Open Team and access</Link> : undefined}>
+          The admin can change this in Team and access.
+        </EmptyState>
+      </>
+    )
+  }
+
   return (
     <>
       {header(quickBar)}

@@ -120,9 +120,8 @@ export function ScheduleDrafts({ b, pid }: { b: Bundle; pid: string }) {
   }
   const editsSchedule = (mid: string) => b.memberTeams.some((l) => l.member_id === mid && (l.is_hod || l.can_edit) && b.access.some((a) => a.team_id === l.team_id && a.section === 'schedule' && a.level === 'edit'))
   return (
-    <section className="lb-box">
-      <div className="lb-section-pad lb-stack">
-        <h2 className="lb-heading">Who sees draft blocks</h2>
+    <CollapseCard id="draft-viewers" title="Who sees draft blocks">
+      <div className="lb-stack">
         <p className="lb-caption">Cast and crew see only locked blocks. People who edit the Schedule, the admins always see drafts. Tick anyone else who should see the whole block.</p>
         {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       </div>
@@ -135,6 +134,6 @@ export function ScheduleDrafts({ b, pid }: { b: Bundle; pid: string }) {
             : <input type="checkbox" style={{ width: 22, height: 22 }} checked={on.has(p.id)} disabled={act.busy} aria-label={`${p.name} sees draft blocks`} onChange={(e) => void toggle(p.id, e.target.checked)} />}
         </label>
       ))}
-    </section>
+    </CollapseCard>
   )
 }

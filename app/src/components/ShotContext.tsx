@@ -21,7 +21,7 @@ import type { Scene } from '../lib/types'
 import type { Look } from '../lib/makeupHair'
 import { takeCount, takesForScene, useCameraReports } from '../lib/camera'
 import { diagramsForScene, useLighting } from '../lib/lighting'
-import { DiagramCanvas } from './DiagramCanvas'
+import { ShotLighting } from './ShotLighting'
 
 export type ContextTab = 'people' | 'makeup' | 'where' | 'needs' | 'look' | 'continuity' | 'camera' | 'lighting'
 
@@ -84,16 +84,23 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
   }
   const visible: Record<ContextTab, boolean> = {
     people: see.people, makeup: see.makeup, where: see.locations || see.schedule, needs: see.props || see.gear || see.breakdown, look: see.mood || see.breakdown, continuity: see.continuity,
-    camera: seeCamera && counts.camera > 0, lighting: seeLighting && counts.lighting > 0,
+    camera: seeCamera && counts.camera > 0, lighting: seeLighting && (counts.lighting > 0 || levelFor(b, 'lighting') === 'edit'),
   }
-  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, camera, diagrams, lightData: lighting }
+  // Who gets an Edit button in each part: those who may edit that department (the same rule the department's own page uses).
+  const edit = {
+    people: levelFor(b, 'cast_crew') === 'edit', makeup: levelFor(b, 'makeup_hair') === 'edit', locations: levelFor(b, 'locations') === 'edit', schedule: levelFor(b, 'schedule') === 'edit',
+    props: levelFor(b, 'props') === 'edit', gear: levelFor(b, 'equipment') === 'edit', breakdown: levelFor(b, 'breakdown') === 'edit', mood: levelFor(b, 'moodboard') === 'edit',
+    continuity: levelFor(b, 'continuity') === 'edit', camera: levelFor(b, 'camera') === 'edit', lighting: levelFor(b, 'lighting') === 'edit',
+  }
+  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, seeLighting, edit, sceneId: scene.id, camera, diagrams, lightData: lighting }
 }
 type ShotCtx = ReturnType<typeof useShotContext>
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="lb-caption">{children}</p>
-const Part = ({ title, to, link, children }: { title: string; to?: string; link?: string; children: ReactNode }) => (
+/** A part of the shot's context. Someone who may edit that department sees an Edit button that goes to the department's page; everyone else sees a plain Open link and the content stays read only. */
+const Part = ({ title, to, link, edit, children }: { title: string; to?: string; link?: string; edit?: string; children: ReactNode }) => (
   <section className="lb-stack" style={{ gap: 8 }}>
-    <div className="lb-spread"><span className="lb-label">{title}</span>{to && <Link className="lb-btn lb-btn--sm" to={to}>{link ?? 'Open'}</Link>}</div>
+    <div className="lb-spread"><span className="lb-label">{title}</span>{edit ? <Link className="lb-btn lb-btn--sm lb-btn--primary" to={edit}>Edit</Link> : to && <Link className="lb-btn lb-btn--sm" to={to}>{link ?? 'Open'}</Link>}</div>
     {children}
   </section>
 )
@@ -114,7 +121,7 @@ export function PeopleTab({ s }: { s: ShotCtx }) {
   }
   return (
     <div className="lb-stack">
-      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew">{s.ctx.cast.length ? s.ctx.cast.map(row) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}</Part>
+      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew" edit={s.edit.people ? '../cast' : undefined}>{s.ctx.cast.length ? s.ctx.cast.map(row) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}</Part>
       {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
     </div>
   )
@@ -142,7 +149,7 @@ export function MakeupTab({ s }: { s: ShotCtx }) {
   return (
     <div className="lb-stack">
       {groups.length === 0 ? <Empty>No makeup or hair look is set for this scene yet.</Empty> : groups.map((g) => (
-        <Part key={g.person?.id ?? 'any'} title={g.person ? `Makeup and hair for ${names.get(g.person.id) ?? (g.person.name || 'another actor')}` : `Makeup and hair for any actor ${g.looks.length}`} to="../makeup-hair"><ul className="lb-looklist">{g.looks.map(lookItem)}</ul></Part>
+        <Part key={g.person?.id ?? 'any'} title={g.person ? `Makeup and hair for ${names.get(g.person.id) ?? (g.person.name || 'another actor')}` : `Makeup and hair for any actor ${g.looks.length}`} to="../makeup-hair" edit={s.edit.makeup ? `../makeup-hair?look=${g.looks[0]?.id ?? ''}` : undefined}><ul className="lb-looklist">{g.looks.map(lookItem)}</ul></Part>
       ))}
     </div>
   )
@@ -155,7 +162,7 @@ export function WhereTab({ s }: { s: ShotCtx }) {
   const w = s.ctx.when
   return (
     <div className="lb-stack">
-      <Part title="Shoot day" to="../schedule">
+      <Part title="Shoot day" to="../schedule" edit={s.edit.schedule ? '../schedule' : undefined}>
         {w ? (
           <div className="lb-stack" style={{ gap: 2 }}>
             <span className="lb-body-strong">{w.block.name}, shoot day {w.dayNo} of {w.dayCount}</span>
@@ -163,7 +170,7 @@ export function WhereTab({ s }: { s: ShotCtx }) {
           </div>
         ) : <Empty>Not scheduled yet. Place the scene on a shoot day in the Schedule.</Empty>}
       </Part>
-      <Part title={`Locations ${s.ctx.locations.length}`} to="../locations">
+      <Part title={`Locations ${s.ctx.locations.length}`} to="../locations" edit={s.edit.locations ? '../locations' : undefined}>
         {s.ctx.locations.length === 0 ? <Empty>No location is linked to this scene yet. Link one on the Locations page.</Empty> : s.ctx.locations.map((l, i) => {
           const cover = data?.photos.get(l.id)?.[0], src = cover ? urls?.get(cover.path) : undefined
           return (
@@ -187,17 +194,17 @@ export function NeedsTab({ s }: { s: ShotCtx }) {
   return (
     <div className="lb-stack">
       {s.see.props && (
-        <Part title={`Props ${s.ctx.props.length}`} to="../props">
+        <Part title={`Props ${s.ctx.props.length}`} to="../props" edit={s.edit.props ? '../props' : undefined}>
           {s.ctx.props.length ? s.ctx.props.map((p) => <div key={p.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{p.name}{p.quantity > 1 ? ` × ${p.quantity}` : ''}</span>{p.description && <span className="lb-caption">{p.description}</span>}</div>) : <Empty>No props are linked to this scene yet.</Empty>}
         </Part>
       )}
       {s.see.gear && (
-        <Part title={`Gear ${s.ctx.gear.length}`} to="../equipment">
+        <Part title={`Gear ${s.ctx.gear.length}`} to="../equipment" edit={s.edit.gear ? '../equipment' : undefined}>
           {s.ctx.gear.length ? s.ctx.gear.map((g) => <div key={g.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{g.name}{g.quantity > 1 ? ` × ${g.quantity}` : ''}</span>{(g.category || g.description) && <span className="lb-caption">{[g.category, g.description].filter(Boolean).join(' · ')}</span>}</div>) : <Empty>No gear is linked to this scene yet.</Empty>}
         </Part>
       )}
       {s.see.breakdown && (
-        <Part title="From the breakdown" to={`../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}`} link="Open the sheet">
+        <Part title="From the breakdown" to={`../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}`} link="Open the sheet" edit={s.edit.breakdown ? `../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}` : undefined}>
           {s.needsBoxes.length ? s.needsBoxes.map((x) => <div key={x.key} className="lb-stack" style={{ gap: 0 }}><span className="lb-caption">{x.label}</span><span className="lb-bdtext">{(s.ctx.breakdown as unknown as Record<string, string>)[x.key]}</span></div>) : <Empty>Nothing is written in the breakdown for this scene yet.</Empty>}
         </Part>
       )}
@@ -212,7 +219,7 @@ export function LookTab({ s }: { s: ShotCtx }) {
   return (
     <div className="lb-stack">
       {s.see.mood && (
-        <Part title={`Mood boards ${s.ctx.boards.length}`} to="../moodboard">
+        <Part title={`Mood boards ${s.ctx.boards.length}`} to="../moodboard" edit={s.edit.mood ? `../moodboard?scene=${s.sceneId}` : undefined}>
           {s.ctx.boards.length === 0 ? <Empty>No mood board is linked to this scene yet.</Empty> : s.ctx.boards.map(({ board, images }) => (
             <div key={board.id} className="lb-stack" style={{ gap: 6 }}>
               <span className="lb-body-strong">{board.title}</span>
@@ -228,7 +235,7 @@ export function LookTab({ s }: { s: ShotCtx }) {
         </Part>
       )}
       {s.see.breakdown && s.lookBoxes.length > 0 && (
-        <Part title="From the breakdown" to={`../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}`} link="Open the sheet">
+        <Part title="From the breakdown" to={`../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}`} link="Open the sheet" edit={s.edit.breakdown ? `../breakdown?scene=${s.ctx.breakdown?.scene_id ?? ''}` : undefined}>
           {s.lookBoxes.map((x) => <div key={x.key} className="lb-stack" style={{ gap: 0 }}><span className="lb-caption">{x.label}</span><span className="lb-bdtext">{(s.ctx.breakdown as unknown as Record<string, string>)[x.key]}</span></div>)}
         </Part>
       )}
@@ -245,7 +252,7 @@ export function ContinuityTab({ s }: { s: ShotCtx }) {
   const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null)
   return (
     <div className="lb-stack">
-      <Part title={`Continuity ${s.ctx.continuity.length}`} to="../continuity">
+      <Part title={`Continuity ${s.ctx.continuity.length}`} to="../continuity" edit={s.edit.continuity ? `../continuity?scene=${s.sceneId}` : undefined}>
         {s.ctx.continuity.length === 0 ? <Empty>No continuity pictures are linked to this scene yet.</Empty> : s.ctx.continuity.map((e) => {
           const imgs = data?.images.get(e.id) ?? []
           const name = e.title || `${teamName(b.teams, e.team_id)} continuity`
@@ -272,7 +279,7 @@ export function CameraTab({ s }: { s: ShotCtx }) {
   const cell = { padding: '8px', whiteSpace: 'nowrap' as const, fontSize: 14 }
   return (
     <div className="lb-stack">
-      <Part title={`Camera report ${s.counts.camera}`} to="../camera/report">
+      <Part title={`Camera report ${s.counts.camera}`} to="../camera/report" edit={s.edit.camera ? '../camera/report' : undefined}>
         {s.camera.length === 0 ? <Empty>Nothing is in the camera report for this scene yet.</Empty> : s.camera.map(({ report: r, takes }) => (
           <div key={r.id} className="lb-stack" style={{ gap: 6 }}>
             <span className="lb-body-strong">{[r.roll && `Roll ${r.roll}`, r.camera && `Camera ${r.camera}`, r.body, r.frame_rate && `${r.frame_rate} fps`, r.shutter && `Shutter ${r.shutter}`, r.iso && `ISO ${r.iso}`, r.white_balance && `${r.white_balance} K`].filter(Boolean).join(' · ') || 'Camera report'}</span>
@@ -294,33 +301,8 @@ export function CameraTab({ s }: { s: ShotCtx }) {
   )
 }
 
-/** The lighting diagrams of the shot's scene, read only: the drawing and its fixture key. Only the diagrams are shown (not the gear list). */
-export function LightingTab({ s }: { s: ShotCtx }) {
-  const cell = { padding: '8px', whiteSpace: 'nowrap' as const, fontSize: 14 }
-  return (
-    <div className="lb-stack">
-      <Part title={`Lighting diagrams ${s.diagrams.length}`} to="../lighting/diagrams">
-        {s.diagrams.length === 0 ? <Empty>No lighting diagram is drawn for this scene yet.</Empty> : s.diagrams.map((d) => {
-          const fixtures = s.lightData?.fixtures.get(d.id) ?? []
-          const facts = [d.title, d.set_room, d.int_ext && d.int_ext.toUpperCase(), d.day_night && d.day_night.toUpperCase(), d.colour_temp && `${d.colour_temp} K`, d.key_stop && `Key stop ${d.key_stop}`, d.contrast_ratio && `Contrast ${d.contrast_ratio}`].filter(Boolean).join(' · ')
-          return (
-            <div key={d.id} className="lb-stack" style={{ gap: 6 }}>
-              <span className="lb-body-strong">{facts || 'Lighting diagram'}</span>
-              <DiagramCanvas shapes={d.shapes} onChange={() => undefined} disabled scale={d.scale} northDeg={d.north_deg} />
-              {fixtures.length > 0 && (
-                <div className="lb-scroll-x lb-rows">
-                  <table aria-label="Fixture key">
-                    <thead><tr>{['No.', 'Fixture', 'Role', 'W', 'Position', 'Intensity', 'Gel', 'Diffusion'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-                    <tbody>{fixtures.map((f) => <tr key={f.id}><td style={cell}>{f.no}</td><td style={cell}>{f.fixture_type}</td><td style={cell}>{f.role}</td><td style={cell}>{f.power_w}</td><td style={cell}>{f.place}</td><td style={cell}>{f.intensity}</td><td style={cell}>{f.gel}</td><td style={cell}>{f.diffusion}</td></tr>)}</tbody>
-                  </table>
-                </div>
-              )}
-              {d.notes && <span className="lb-bdtext">{d.notes}</span>}
-            </div>
-          )
-        })}
-      </Part>
-    </div>
-  )
+/** The lighting diagrams of the shot's scene with their fixture key. Editors get an Edit button that opens the diagram full page and comes back here. */
+export function LightingTab({ s, onEditing }: { s: ShotCtx; onEditing?: (open: boolean) => void }) {
+  return <div className="lb-stack"><ShotLighting s={s} fixtures onEditing={onEditing} /></div>
 }
 void Icon

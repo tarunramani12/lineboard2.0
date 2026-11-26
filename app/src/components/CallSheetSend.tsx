@@ -83,12 +83,13 @@ export function CallSheetSend({ pid, block, days, sheets, revisions, nameOf, ref
           <h2 className="lb-heading" style={{ margin: 0 }}>Call sheets of {block.name}</h2>
           <span className="lb-caption">
             {total === 0 ? 'No call sheets in this block yet.' : `${lockedCount} of ${total} locked, ${publishedCount} of ${total} published.`}
-            {' '}{allPublished ? 'Everything is published and can be sent.' : 'They are sent only when all of them are published, all at once.'}
+            {' '}{allPublished ? 'Everything is published and can be sent.' : 'When every call sheet is locked, the block locks too. They are sent only when all of them are published, all at once.'}
             {noSheet > 0 ? ` ${noSheet} shoot ${noSheet === 1 ? 'day has' : 'days have'} no call sheet.` : ''}
           </span>
         </div>
         <span className="lb-row">
-          <LockButton locked={allLocked} noun="all call sheets" disabled={total === 0 || busy !== null} onClick={() => (allLocked && publishedCount > 0 ? setConfirmUnlock(true) : void setLock(!allLocked))} />
+          {total > 0 && !allLocked && <button className="lb-btn" disabled={busy !== null} onClick={() => void setLock(true)}>Lock all call sheets</button>}
+          {allLocked && <LockButton locked noun="all call sheets" disabled={busy !== null} onClick={() => (publishedCount > 0 ? setConfirmUnlock(true) : void setLock(false))} />}
           <button className="lb-btn" disabled={!allLocked || allPublished || busy !== null} onClick={() => void doPublishAll()}>{busy === 'publish' ? 'Publishing' : 'Publish all'}</button>
           <button className="lb-btn lb-btn--primary" disabled={!allPublished || busy !== null} onClick={() => { setError(null); setOpen(true) }}>Send call sheets</button>
         </span>

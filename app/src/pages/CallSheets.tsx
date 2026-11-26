@@ -67,7 +67,7 @@ export default function CallSheetsPage() {
   const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; call_times: CallTimes } | null>(null)
   useEffect(() => { setEdit(null); setError(null) }, [dayId])
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }) }
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }); void qc.invalidateQueries({ queryKey: ['schedule', pid] }) }
   function choose(id: string) { setChosen(id); try { localStorage.setItem(KEY + pid, id) } catch { /* private window */ } }
 
   const sheet = day ? sheetsQ.data?.sheets.get(day.id) : undefined

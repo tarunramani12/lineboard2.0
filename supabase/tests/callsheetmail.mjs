@@ -44,6 +44,7 @@ ok('a plain member cannot lock', await fails(MEM, `select set_block_sheets_locke
 ok('an outsider cannot lock', await fails(X, `select set_block_sheets_locked($1,true)`, [sid], 'not_allowed'));
 ok('the two published sheets are already locked (publishing needs it)', (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 2);
 ok('an admin locks the rest of the block', (await as(ADM, `select set_block_sheets_locked($1,true) n`, [sid]))[0].n === 1);
+ok('the block is locked automatically once every call sheet is locked', (await db.query(`select locked from schedules where id=$1`, [sid])).rows[0].locked === true);
 ok('all three are locked with who and when', (await db.query(`select count(*)::int n from call_sheets where locked and locked_by is not null and locked_at is not null`)).rows[0].n >= 1 && (await db.query(`select count(*)::int n from call_sheets where locked`)).rows[0].n === 3);
 ok('a locked sheet draft cannot be edited', await fails(O, `update call_sheet_drafts set notes='x' where sheet_id=$1`, [c1], 'sheet_locked'));
 ok('clients cannot flip the lock directly', await fails(O, `update call_sheets set locked=false where id=$1`, [c1]));
@@ -59,6 +60,7 @@ ok('a plain member cannot publish', await fails(MEM, `select publish_call_sheet(
 ok('unlocking one sheet un-publishes it', (await as(O, `select set_call_sheet_locked($1,false) l`, [c1]))[0].l === false
   && (await db.query(`select rev_no, published_at from call_sheets where id=$1`, [c1])).rows[0].rev_no === 0
   && (await db.query(`select count(*)::int n from call_sheet_revisions where sheet_id=$1`, [c1])).rows[0].n === 0);
+ok('unlocking a sheet does not unlock the block', (await db.query(`select locked from schedules where id=$1`, [sid])).rows[0].locked === true);
 ok('its draft can be edited again', (await as(O, `update call_sheet_drafts set notes='y' where sheet_id=$1 returning 1`, [c1])).length === 1);
 ok('an unlocked sheet cannot be published', await fails(O, `select publish_call_sheet($1,'{"v":1}'::jsonb)`, [c1], 'sheet_not_locked'));
 ok('a plain member cannot lock one sheet', await fails(MEM, `select set_call_sheet_locked($1,true)`, [c1], 'not_allowed'));

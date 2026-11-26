@@ -6,6 +6,18 @@
 
 --   Every shoot day has its call sheet from the moment the day exists, unlocked (being edited). Nobody has to start one.
 
+--   When EVERY call sheet of a block is locked, the block (the schedule) is locked too, automatically. Unlocking a sheet later does not unlock the block.
+create or replace function auto_lock_block() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.locked and not exists (select 1 from call_sheets c where c.schedule_id = new.schedule_id and not c.locked) then
+    update schedules set locked = true where id = new.schedule_id and not locked;
+  end if;
+  return null;
+end $$;
+create trigger auto_lock_block after update of locked on call_sheets for each row execute function auto_lock_block();
+revoke execute on function auto_lock_block() from public, anon, authenticated;
+
 -- A call sheet is made for every new shoot day, and for the days that have none yet.
 create or replace function create_day_call_sheet() returns trigger
 language plpgsql security definer set search_path = public as $$

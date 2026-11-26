@@ -5,6 +5,7 @@ import { navState, type Ctx } from '../components/ProjectLayout'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
 import { Badge, Banner, EmptyState, Icon, SceneChip, SwipeRow } from '../components/ui'
+import { ShotWindow } from '../components/ShotWindow'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
 import { callSheetPdf } from '../lib/callsheetPdf'
@@ -71,6 +72,7 @@ export default function CallSheetsPage() {
   const day = days.find((d) => d.id === dayId)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [shotOpen, setShotOpen] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; call_times: CallTimes } | null>(null)
   useEffect(() => { setEdit(null); setError(null) }, [dayId])
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }); void qc.invalidateQueries({ queryKey: ['schedule', pid] }) }
@@ -406,8 +408,8 @@ export default function CallSheetsPage() {
                   </div>
                   {sc && list.map((y) => (
                     <div key={y.id} className={'lb-csshot lb-csshot--nested' + (y.status === 'dropped' ? ' is-dropped' : '')}>
-                      <Link to="../shots" className="lb-stag">{shotLabel(sc, si, (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === y.id) + 1)}</Link>
-                      <Link to="../shots" className="lb-csshot-text">{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</Link>
+                      <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setShotOpen(y.id)}>{shotLabel(sc, si, (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === y.id) + 1)}</button>
+                      <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(y.id)}>{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</button>
                       <span className="lb-row lb-csshot-end">
                         {y.silent && <Badge kind="plain">SILENT</Badge>}
                         {statusEd ? (
@@ -457,6 +459,7 @@ export default function CallSheetsPage() {
 
         </>
       )}
+      {shotOpen && <ShotWindow shotId={shotOpen} onClose={() => setShotOpen(null)} />}
     </>
   )
 }

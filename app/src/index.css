@@ -1522,3 +1522,10 @@ select.lb-cell:disabled { background-image: none; padding-right: 8px; }
 /* Shots listed under their scene on the call sheet */
 .lb-csshot--nested { margin-left: 36px; }
 @media (max-width: 639px) { .lb-csshot--nested { margin-left: 0; } .lb-csshot--nested .lb-csshot-end { flex-wrap: wrap; } .lb-csshot--nested .lb-seg { max-width: 100%; overflow-x: auto; } }
+
+/* A shot on the call sheet opens the shot window in place. The number keeps its tag look and the text looks like the text it replaces. */
+.lb-csshot-open { cursor: pointer; }
+.lb-stag.lb-csshot-open { background: transparent; font-family: inherit; }
+.lb-csshot-text.lb-csshot-open { background: transparent; border: 0; padding: 0; font: inherit; text-align: left; }
+.lb-csshot-open:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { .lb-csshot-text.lb-csshot-open:hover { text-decoration: underline; } }

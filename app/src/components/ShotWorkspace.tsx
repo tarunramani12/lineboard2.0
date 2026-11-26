@@ -35,7 +35,7 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
         <div className="lb-field">
           <span className="lb-label">Storyboard frame</span>
           <div className="lb-shotframe">
-            <div className="lb-shotpic"><FrameThumb frame={frame} urls={urls} offline={!online} ratio={ratio} /></div>
+            <FrameThumb frame={frame} urls={urls} offline={!online} ratio={ratio} />
             {(canEditFrame || frame) && <button type="button" className={'lb-btn lb-btn--sm' + (canEditFrame ? ' lb-btn--primary' : '')} onClick={() => setFrameOpen(true)}>{canEditFrame ? 'Edit' : 'View'}</button>}
           </div>
         </div>

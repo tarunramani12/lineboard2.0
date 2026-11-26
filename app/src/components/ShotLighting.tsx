@@ -39,11 +39,13 @@ export function ShotLighting({ s, fixtures: showKey, onEditing }: { s: ShotCtx; 
           const facts = [d.title, d.set_room, d.int_ext && d.int_ext.toUpperCase(), d.day_night && d.day_night.toUpperCase(), d.colour_temp && `${d.colour_temp} K`, d.key_stop && `Key stop ${d.key_stop}`, d.contrast_ratio && `Contrast ${d.contrast_ratio}`].filter(Boolean).join(' · ')
           return (
             <div key={d.id} className="lb-stack" style={{ gap: 6 }}>
-              <div className="lb-spread">
+              <div>
                 <span className="lb-body-strong">{facts || 'Lighting diagram'} {!canEdit && <Badge kind="plain">Read only</Badge>}</span>
-                <button type="button" className="lb-btn lb-btn--sm lb-btn--primary" onClick={() => toggle({ id: d.id })}>{canEdit ? 'Edit' : 'View'}</button>
               </div>
-              <div className="lb-shotpic"><DiagramCanvas shapes={d.shapes} onChange={() => undefined} disabled scale={d.scale} northDeg={d.north_deg} /></div>
+              <div className="lb-shotframe">
+                <DiagramCanvas shapes={d.shapes} onChange={() => undefined} disabled scale={d.scale} northDeg={d.north_deg} />
+                <button type="button" className={'lb-btn lb-btn--sm' + (canEdit ? ' lb-btn--primary' : '')} onClick={() => toggle({ id: d.id })}>{canEdit ? 'Edit' : 'View'}</button>
+              </div>
               {showKey && fixtures.length > 0 && (
                 <div className="lb-scroll-x lb-rows">
                   <table aria-label="Fixture key">

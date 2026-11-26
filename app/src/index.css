@@ -1397,11 +1397,7 @@ html, body { overflow-x: clip; }
 
 /* The shot window keeps one size whichever tab is open; the tab's content scrolls inside it. */
 .lb-dialog--fixed { height: min(92vh, 880px); max-height: 92vh; overflow-y: auto; }
-.lb-shotframe { display: flex; gap: 12px; align-items: flex-start; }
-.lb-shotframe > .lb-shotpic { flex: 1 1 auto; max-width: 420px; }
-.lb-shotpic { width: 100%; max-width: 420px; }
-.lb-shotpic canvas, .lb-shotpic svg, .lb-shotpic img { max-width: 100%; }
-@media (max-width: 639px) { .lb-dialog--fixed { height: 92vh; } .lb-shotframe { flex-direction: column; } }
+@media (max-width: 639px) { .lb-dialog--fixed { height: 92vh; } }
 
 /* Camera report: a sheet of paper with a ruled form. One line per take on a big screen, two lines below 1280px. */
 .lb-camsheet { --rule-ink: color-mix(in srgb, var(--ink) 50%, transparent); width: 100%; max-width: 1600px; margin: 0 auto; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 14px; background: var(--paper); color: var(--ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
@@ -1444,8 +1440,8 @@ select.lb-input { border-radius: var(--radius-md); font-weight: 500; }
 @media (hover: hover) { select.lb-input:not(:disabled):hover { border-color: var(--ink); } }
 
 /* The frame and the lighting diagram in the shot window sit in the middle, the Edit button beside them. */
-.lb-shotframe { justify-content: center; align-items: center; }
-.lb-shotframe > .lb-shotpic { flex: 0 1 420px; margin: 0; }
-.lb-tabbody .lb-shotpic { margin-left: auto; margin-right: auto; }
-.lb-shotframe > .lb-shotpic { margin-left: 0; margin-right: 0; }
-.lb-shotpic .lb-frame { display: block; margin: 0 auto; }
+
+/* A picture in the shot window (storyboard frame, lighting diagram): centred, with its Edit button on its top right corner. */
+.lb-shotframe { position: relative; width: 100%; max-width: 520px; margin: 0 auto; }
+.lb-shotframe > .lb-btn { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.lb-shotframe .lb-frame, .lb-shotframe canvas, .lb-shotframe svg, .lb-shotframe img { display: block; width: 100%; max-width: 100%; }

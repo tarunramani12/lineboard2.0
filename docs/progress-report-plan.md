@@ -29,3 +29,9 @@ Purpose: after every shoot day, a report of every shot that was shot (what was O
 - Live: a live view until the day is wrapped (the call sheet and Overview); the report row is created and frozen at wrap.
 - Shots now have FOUR statuses: planned, done, dropped, skipped. Dropped and skipped are different things. At wrap every shot still planned becomes skipped.
 - Wrap: only the Direction team editors (the people who change status in the call sheets) can wrap a day, and they can reopen it if they like. If a day was never wrapped, the next day's call sheet reminds them when it is opened.
+
+## Further answers (owner, 2026-11-26) and GO
+- Files: a ZIP holding ONE PDF for the whole project and a CSV of the same, regenerated after every wrap.
+- Reopening a wrapped day: its skipped shots go back to planned; wrapping again turns them to skipped again.
+- Skipped can be set by hand on the call sheet (four choices: Planned, Done, Dropped, Skipped) and wrap sets it for every shot still planned.
+- The PDF mock-up is approved. Build started.

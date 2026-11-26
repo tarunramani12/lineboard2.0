@@ -329,6 +329,12 @@ export function LockButton({ locked, noun, onClick, disabled }: { locked: boolea
   return <button type="button" className="lb-btn lb-btn--icon lb-lockicon" aria-pressed={locked} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon name={locked ? 'lock' : 'unlock'} /></button>
 }
 
+/** The lock state as a picture, not a control: the same green (locked) or red (unlocked) padlock as LockButton, but it does nothing when tapped. */
+export function LockStatus({ locked, noun }: { locked: boolean; noun: string }) {
+  const label = `${noun} ${locked ? 'locked' : 'unlocked'}`
+  return <span className="lb-btn lb-btn--icon lb-lockicon" data-locked={locked} role="img" aria-label={label} title={label} style={{ pointerEvents: 'none' }}><Icon name={locked ? 'lock' : 'unlock'} /></span>
+}
+
 /** The one way to close something: a red X at the top right. Used by every pop-up, full-page editor and panel. */
 export function CloseX({ onClick, label = 'Close', className }: { onClick: () => void; label?: string; className?: string }) {
   return <button type="button" className={'lb-closex' + (className ? ' ' + className : '')} aria-label={label} title={label} onClick={onClick}><Icon name="cross" /></button>

@@ -379,7 +379,6 @@ export default function SchedulePage() {
         menu={[
           { label: 'New block', icon: 'plus', hidden: !canEditAny, onClick: () => setDialog('new') },
           { label: 'Edit block', icon: 'pencil', hidden: !(editor && sched), onClick: () => setDialog('edit') },
-          { label: locked ? 'Unlock block' : 'Lock block', icon: locked ? 'unlock' : 'lock', hidden: !(canEditAny && sched), onClick: () => setDialog('lock') },
           { label: 'Download progress report', icon: 'download', hidden: !sched || !canDownload(b, 'schedule') || wrappedHere === 0, disabled: progPdf.busy, onClick: () => void progPdf.go() },
           { label: 'Download block', icon: 'download', hidden: !sched || !canDownload(b, 'schedule'), disabled: pdf.busy, onClick: () => void pdf.go() },
         ]}

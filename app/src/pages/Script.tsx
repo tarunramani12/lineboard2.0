@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
-import { Badge, Banner, Dialog, EmptyState, Icon, LockButton, useAction } from '../components/ui'
+import { Badge, Banner, Dialog, EmptyState, Icon, LockStatus, useAction } from '../components/ui'
 import { SceneNav } from '../components/SceneNav'
 import { Mark, SceneFind, useSceneFind } from '../components/SceneFind'
 import { matchScene, sceneText } from '../lib/sceneSearch'
@@ -198,13 +198,13 @@ export default function Script() {
     { label: 'Start next revision', icon: 'pencil' as const, hidden: !canStartRevision, onClick: () => setNextRevDialog(true) },
     // On a phone the target runtime text stays on the page and its Set or Change action lives here; larger screens keep the small button beside the text.
     { label: runtime ? 'Change target runtime' : 'Set target runtime', icon: 'pencil' as const, hidden: !canSetRuntime, onClick: openRuntime },
-    // The lock lives in this menu on a phone; larger screens keep the button beside the status badge.
+    // The lock is changed here only; the padlock beside the title is a picture of the state.
     { label: locked ? 'Unlock script' : 'Lock script', icon: (locked ? 'unlock' : 'lock') as 'unlock' | 'lock', hidden: !isOwner(b), onClick: () => { navAct.setError(null); setLockDialog(true) } },
   ]
   // The info bar shows facts only; every action is in the hamburger (menuItems); the quick bar holds search, scenes and zoom.
   const info = (
     <>
-      {locked ? <Badge kind="locked">Locked</Badge> : <Badge kind="plain">Unlocked</Badge>}
+      <LockStatus locked={locked} noun="Script" />
       {locked && <span className="lb-revtag" style={{ '--rev': revisionColour(b.project.revision_no) } as CSSProperties} title="Changes saved now are marked in this revision">Revision: {revisionLabel(b.project.revision_no)}</span>}
       {!st.locked && totalLines > 0 && <span className="lb-phone-hide">{aboutPages(totalLines)}</span>}
       {!st.locked && runtime && <span className="lb-phone-hide">Target <b>{runtime}</b></span>}
@@ -272,7 +272,6 @@ export default function Script() {
   const shownCount = find.q ? scenes.filter(found).length : scenes.length
   const quickBar = scenes.length > 0 ? (
     <>
-      {isOwner(b) && <LockButton locked={locked} noun="script" onClick={() => { navAct.setError(null); setLockDialog(true) }} />}
       {phone
         ? <button type="button" className="lb-btn lb-btn--icon" aria-label={`Scenes, ${active.length}`} title="Scenes" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}><Icon name="scenes" /></button>
         : <button type="button" className="lb-btn lb-btn--icon" aria-label={navCollapsed ? 'Show the scene list' : 'Hide the scene list'} title={navCollapsed ? 'Show the scene list' : 'Hide the scene list'} aria-pressed={!navCollapsed} onClick={toggleNav}><Icon name="scenes" /></button>}

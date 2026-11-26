@@ -27,6 +27,11 @@ Owner will come back to this. No app change is wanted: what blocked people see i
 ## Cast availability (removed from the app 2026-11-26, to build later)
 - [ ] LATER (owner will build it): cast availability. It was on the Schedule page: a 'Cast availability' card with 'Mark unavailable' (pick a cast member, dates, note), a badge on a scene strip when a cast member is unavailable that day, and a banner at the top listing scenes placed on such days. Removed from the screens now (built, tested live earlier). The database table `cast_unavailable` and its rules (migration 0019, tests in `supabase/tests/schedule.mjs`) are still in place and untouched, so nothing is lost. Deployed 2026-11-26. Location availability on the Locations page is a different thing and stays.
 
+## Day report after each shoot day (planned with the owner 2026-11-26, nothing built; plan in docs/day-report-plan.md)
+- [ ] BUILD after the owner approves the PDF mock-up (`day-report-mockup.pdf`, scratchpad `pw/`): new table `day_reports` (one row per date, live until wrapped), `day_report_shots`, Shot dropdown on camera report takes, 'Wrap the day' (creates and locks the report), 'Skipped shots' section on the current day's call sheet (earlier shots of the same block not done and not dropped), today's call sheet always in the Overview, 'Download day report up to this day' (first day of the first block up to that day, one list of shots grouped by scene with a few comment lines each)
+- [ ] PICKUPS (owner: talk about it later, do NOT add any pickup feature to the day report now): shots that must be shot again or later; how they are rescheduled, flagged and reported
+- [x] OK take field built (0069 applied); [ ] deploy and commit; [ ] optional: OK take column in the shot list and the shots PDF
+
 ## Call sheets: one state (2026-11-26) - 0068 applied, app deployed
 - [x] 0068 applied by the owner and verified; app DEPLOYED and committed. [ ] Optionally redeploy the `send-email` function (its source was edited; the email text still says revision 1 and locked until then).
 - [ ] Browser test after deploy: new block shows a sheet per day, unlocked; lock one, publish; unlock a published sheet (it disappears for the crew); lock all, Publish all, Send (only enabled when all are published)

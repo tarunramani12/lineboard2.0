@@ -26,7 +26,7 @@ import { ShotLighting } from './ShotLighting'
 export type ContextTab = 'people' | 'makeup' | 'where' | 'needs' | 'look' | 'continuity' | 'camera' | 'lighting'
 
 /** What the four context tabs need, read live from the tables the other pages own. Nothing is stored on the shot. */
-export function useShotContext(scene: Scene, shot: { id: string; scene_id: string; position: number } | null) {
+export function useShotContext(scene: Scene, shot: { id: string; scene_id: string; position: number } | null, readOnly = false) {
   const { b, pid } = useOutletContext<Ctx>()
   const people = useCastCrew(pid, false).data
   const locations = useLocations(pid).data
@@ -82,15 +82,16 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
     camera: takeCount(camera),
     lighting: diagrams.length,
   }
+  const mayEdit = (key: Parameters<typeof levelFor>[1]) => !readOnly && levelFor(b, key) === 'edit'
   const visible: Record<ContextTab, boolean> = {
     people: see.people, makeup: see.makeup, where: see.locations || see.schedule, needs: see.props || see.gear || see.breakdown, look: see.mood || see.breakdown, continuity: see.continuity,
-    camera: seeCamera && counts.camera > 0, lighting: seeLighting && (counts.lighting > 0 || levelFor(b, 'lighting') === 'edit'),
+    camera: seeCamera && counts.camera > 0, lighting: seeLighting && (counts.lighting > 0 || mayEdit('lighting')),
   }
   // Who gets an Edit button in each part: those who may edit that department (the same rule the department's own page uses).
   const edit = {
-    people: levelFor(b, 'cast_crew') === 'edit', makeup: levelFor(b, 'makeup_hair') === 'edit', locations: levelFor(b, 'locations') === 'edit', schedule: levelFor(b, 'schedule') === 'edit',
-    props: levelFor(b, 'props') === 'edit', gear: levelFor(b, 'equipment') === 'edit', breakdown: levelFor(b, 'breakdown') === 'edit', mood: levelFor(b, 'moodboard') === 'edit',
-    continuity: levelFor(b, 'continuity') === 'edit', camera: levelFor(b, 'camera') === 'edit', lighting: levelFor(b, 'lighting') === 'edit',
+    people: mayEdit('cast_crew'), makeup: mayEdit('makeup_hair'), locations: mayEdit('locations'), schedule: mayEdit('schedule'),
+    props: mayEdit('props'), gear: mayEdit('equipment'), breakdown: mayEdit('breakdown'), mood: mayEdit('moodboard'),
+    continuity: mayEdit('continuity'), camera: mayEdit('camera'), lighting: mayEdit('lighting'),
   }
   return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, seeLighting, edit, sceneId: scene.id, camera, diagrams, lightData: lighting }
 }

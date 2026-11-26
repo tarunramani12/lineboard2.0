@@ -3,23 +3,28 @@ import { supabase } from './supabase'
 import { levelFor, type Bundle } from './project'
 import type { Scene, Team } from './types'
 
-export type ShotStatus = 'planned' | 'done' | 'dropped'
+/** planned, done, dropped (decided not to shoot it) and skipped (planned for a day and not shot). Wrapping a day skips what is still planned. */
+export type ShotStatus = 'planned' | 'done' | 'dropped' | 'skipped'
 export interface Shot {
   id: string; project_id: string; scene_id: string; team_id: string; position: number; status: ShotStatus
   description: string; size: string; shot_type: string; lens: string; movement: string; action: string
   silent: boolean; notes: string
   /** Time to shoot in minutes, set-up and shooting together. Null = not estimated. */
   minutes: number | null
+  /** The take that was good when the shot was shot, for example "3" or "2, 4". Empty = not noted. */
+  ok_take: string
+  /** A few lines for the progress report: why a take was NG, what the editor should know. */
+  report_comment: string
   created_by: string | null; updated_by: string | null; created_at: string; updated_at: string
 }
 /** The columns a person edits. Status, ids and the audit columns are not part of the form. */
 export const SHOT_FIELDS = [
-  'description', 'size', 'shot_type', 'lens', 'movement', 'minutes', 'action', 'silent', 'notes',
+  'description', 'size', 'shot_type', 'lens', 'movement', 'minutes', 'ok_take', 'report_comment', 'action', 'silent', 'notes',
 ] as const
 export type ShotField = (typeof SHOT_FIELDS)[number]
 export type ShotDraft = Pick<Shot, ShotField>
 export const emptyShot = (): ShotDraft => ({
-  description: '', size: '', shot_type: '', lens: '', movement: '', minutes: null, action: '', silent: false, notes: '',
+  description: '', size: '', shot_type: '', lens: '', movement: '', minutes: null, ok_take: '', report_comment: '', action: '', silent: false, notes: '',
 })
 
 export const SIZES = ['Extreme close-up', 'Close-up', 'Medium close-up', 'Medium shot', 'Medium wide shot', 'Full shot', 'Wide shot', 'Extreme wide shot']
@@ -28,7 +33,7 @@ const SIZE_SHORT: Record<string, string> = { ecu: 'Extreme close-up', cu: 'Close
 export const sizeName = (v: string): string => SIZE_SHORT[v.trim().toLowerCase()] ?? v
 export const SHOT_TYPES = ['Master', 'Single', 'Two-shot', 'Over the shoulder', 'POV', 'Insert', 'Cutaway', 'Establishing']
 export const FIELD_LABEL: Record<ShotField, string> = {
-  description: 'Description', size: 'Shot size', shot_type: 'Shot type', lens: 'Lens', movement: 'Movement', minutes: 'Time to shoot', action: 'Action',
+  description: 'Description', size: 'Shot size', shot_type: 'Shot type', lens: 'Lens', movement: 'Movement', minutes: 'Time to shoot', ok_take: 'OK take', report_comment: 'Comment for the progress report', action: 'Action',
   silent: 'Silent shot', notes: 'Notes',
 }
 export const LENSES = ['14mm', '18mm', '24mm', '28mm', '35mm', '50mm', '85mm', '100mm', '135mm', '200mm']
@@ -54,7 +59,7 @@ export function parseMinutes(text: string): number | null {
   if (m) return Math.min(1440, Number(m[1]))
   return null
 }
-export const STATUS_TEXT: Record<ShotStatus, string> = { planned: 'Planned', done: 'Done', dropped: 'Dropped' }
+export const STATUS_TEXT: Record<ShotStatus, string> = { planned: 'Planned', done: 'Done', dropped: 'Dropped', skipped: 'Skipped' }
 
 /** `fast` is for screens where the day's status changes are watched, such as the call sheet: refresh every few seconds. */
 export function useShots(pid: string | undefined, fast = false) {

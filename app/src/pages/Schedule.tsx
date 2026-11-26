@@ -7,6 +7,8 @@ import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { estimateLines } from '../lib/fountain'
 import { friendlyError } from '../lib/errors'
 import { levelFor, useScenes } from '../lib/project'
+import { buildProgressInput, fetchProgress, reportsOfBlock, useProgressReports } from '../lib/progress'
+import { progressPdf } from '../lib/progressReportPdf'
 import {
   addDays, canEditSchedule, dayEntries, scenesOnAnyDay, eighthsLabel, eighthsOf, formatDate, formatRange, headingParts, nextFreeDate, placeAt, useScheduleData,
   type Schedule, type ShootDay,
@@ -160,6 +162,7 @@ export default function SchedulePage() {
   function choose(id: string) { setChosen(id); try { localStorage.setItem(LAST_KEY + pid, id) } catch { /* private window */ } }
 
   const days = useMemo(() => (data.data?.days ?? []).filter((d) => d.schedule_id === sched?.id), [data.data, sched?.id])
+  const data0Days = data.data?.days ?? []
   const placements = useMemo(() => (data.data?.placements ?? []).filter((p) => p.schedule_id === sched?.id), [data.data, sched?.id])
   const sceneById = useMemo(() => new Map(active.map((s) => [s.id, s])), [active])
   const byDay = useMemo(() => {
@@ -192,6 +195,13 @@ export default function SchedulePage() {
     return { ...hp, pages, names }
   }
 
+  // the progress report of this block (its wrapped days), as a PDF
+  const progQ = useProgressReports(pid, true)
+  const wrappedHere = sched ? reportsOfBlock(progQ.data, sched.id).length : 0
+  const progPdf = useReportDownload(sched ? `${fileSafe(b.project.name)}-progress-report-${fileSafe(sched.name)}` : 'progress-report', async () => {
+    const data = await fetchProgress(pid)
+    return progressPdf(buildProgressInput({ project: b.project.name, data, schedules, days: data0Days, scenes: active.map((x) => ({ id: x.id, sort_order: x.sort_order, heading: x.heading, display_number: x.display_number })), scheduleId: sched!.id }))
+  })
   const pdf = useReportDownload(sched ? `${fileSafe(b.project.name)}-schedule-${fileSafe(sched.name)}` : 'schedule', (size) => sched ? (buildReportPdf(scheduleReport({ project: b.project.name, size, schedule: sched, days, placements, shotPlacements: shotPl, shots: allShots, scenes: scenesQ.data ?? [], castOf: (s) => sceneInfo(s).names, pagesOf: (s) => { const p = sceneInfo(s).pages; return p ? eighthsLabel(p) : '' } }))) : Promise.reject(new Error('No schedule yet.')))
   if (st.locked) {
     return (
@@ -370,6 +380,7 @@ export default function SchedulePage() {
           { label: 'New block', icon: 'plus', hidden: !canEditAny, onClick: () => setDialog('new') },
           { label: 'Edit block', icon: 'pencil', hidden: !(editor && sched), onClick: () => setDialog('edit') },
           { label: locked ? 'Unlock block' : 'Lock block', icon: locked ? 'unlock' : 'lock', hidden: !(canEditAny && sched), onClick: () => setDialog('lock') },
+          { label: 'Download progress report', icon: 'download', hidden: !sched || !canDownload(b, 'schedule') || wrappedHere === 0, disabled: progPdf.busy, onClick: () => void progPdf.go() },
           { label: 'Download block PDF', icon: 'download', hidden: !sched || !canDownload(b, 'schedule'), disabled: pdf.busy, onClick: () => void pdf.go() },
         ]}
         quick={schedules.length > 1 ? (

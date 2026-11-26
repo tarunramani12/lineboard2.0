@@ -80,6 +80,12 @@ ok('the owning team can also write the VFX field', (await as(C, `update shots se
 ok('last editor is recorded', (await as(O, `select updated_by u from shots where id=$1`, [shot]))[0].u === C);
 ok('scene and project of a shot never change', await fails(C, `update shots set scene_id=$1 where id=$2`, [sc2, shot], 'never change'));
 ok('text length limits hold', await fails(C, `update shots set size=$1 where id=$2`, ['x'.repeat(61), shot]));
+// ---- OK take
+ok('the owning team can note the OK take', (await as(C, `update shots set ok_take='3' where id=$1 returning ok_take o`, [shot]))[0]?.o === '3');
+ok('a reader cannot note the OK take', (await as(R, `update shots set ok_take='4' where id=$1 returning 1`, [shot])).length === 0);
+ok('the OK take has a length limit', await fails(C, `update shots set ok_take=$1 where id=$2`, ['x'.repeat(61), shot]));
+await as(C, `update shots set ok_take='' where id=$1`, [shot]);
+
 // ---- time to shoot (minutes)
 ok('the owning team can set the time to shoot', (await as(C, `update shots set minutes=45 where id=$1 returning minutes m`, [shot]))[0]?.m === 45);
 ok('the time can be cleared again', (await as(C, `update shots set minutes=null where id=$1 returning 1`, [shot])).length === 1);

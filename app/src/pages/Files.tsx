@@ -9,6 +9,7 @@ import { friendlyError } from '../lib/errors'
 import { isOwnerOrAdmin, levelFor } from '../lib/project'
 import { SECTIONS } from '../lib/sections'
 import { supabase } from '../lib/supabase'
+import { useProgressFile } from '../lib/progress'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -43,6 +44,7 @@ export default function Files() {
   const editable = levelFor(b, 'files') === 'edit'
   const q = useProjectFiles(pid)
   const act = useAction()
+  const progFile = useProgressFile(pid, true)
   const [folder, setFolder] = useState<string | null>(null)   // null = every file
   const [find, setFind] = useState('')
   const [target, setTarget] = useState('')
@@ -97,6 +99,15 @@ export default function Files() {
           </div>
         </>} />
       <input ref={pick} type="file" multiple hidden onChange={(e) => void upload(e.target.files)} />
+      <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Progress report">
+        <div className="lb-spread">
+          <div>
+            <h2 className="lb-heading" style={{ margin: 0 }}>Progress report</h2>
+            <span className="lb-caption">{progFile.data ? `A zip with the PDF and a CSV of the whole project. Updated ${progFile.data.updated ? new Date(progFile.data.updated).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'after the last wrapped day'}.` : 'It appears here after the first shoot day is wrapped, and is updated after every wrap.'}</span>
+          </div>
+          {progFile.data && <a className="lb-btn lb-btn--primary" href={progFile.data.url} download="progress-report.zip"><Icon name="download" /> Download</a>}
+        </div>
+      </section>
       {act.error && <p className="lb-error" role="alert">{act.error}</p>}
       <div className="lb-row" style={{ flexWrap: 'wrap' }} role="group" aria-label="Folders">
         <div className="lb-seg">

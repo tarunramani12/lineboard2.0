@@ -2,7 +2,7 @@ import { newId, type RowData } from '../lib/rowsSync'
 
 export interface ColDef {
   key: string; label: string; w?: number
-  kind?: 'text' | 'check' | 'scene' | 'pass'
+  kind?: 'text' | 'check' | 'scene' | 'pass' | 'shot'
   max?: number
 }
 
@@ -10,7 +10,7 @@ export interface ColDef {
  * A table you type straight into: one row per take, clip, fixture or practical. Each column is a text box, a tick, a scene choice or Pass / Fail.
  * The table scrolls sideways when it is wider than the screen. Row order is the order shown; Copy repeats a row below it (handy for the next take).
  */
-export function RowsEditor({ label, cols, rows, onChange, blank, disabled, sceneOptions = [], addLabel = 'Add row', copyKeys, onAdd, extra, noCopy, sheet }: {
+export function RowsEditor({ label, cols, rows, onChange, blank, disabled, sceneOptions = [], addLabel = 'Add row', copyKeys, onAdd, extra, noCopy, sheet, shotOptions }: {
   label: string; cols: ColDef[]; rows: RowData[]; onChange: (rows: RowData[]) => void; blank: () => Omit<RowData, 'id'>
   disabled?: boolean; sceneOptions?: { id: string; label: string }[]; addLabel?: string
   /** Columns a copied row carries over (the rest start empty); all of them when omitted. */
@@ -19,6 +19,8 @@ export function RowsEditor({ label, cols, rows, onChange, blank, disabled, scene
   onAdd?: () => void; extra?: React.ReactNode; noCopy?: boolean
   /** Draw it as a ruled paper form: every column visible on one line on a big screen, two lines on a phone or tablet. */
   sheet?: boolean
+  /** The shots a row may point at (for a 'shot' column), usually the shots of the row's scene. */
+  shotOptions?: (row: RowData) => { id: string; label: string }[]
 }) {
   const set = (i: number, key: string, v: string | boolean) => onChange(rows.map((r, n) => (n === i ? { ...r, [key]: v } : r)))
   const add = () => (onAdd ? onAdd() : onChange([...rows, { id: newId(), ...blank() }]))
@@ -41,6 +43,10 @@ export function RowsEditor({ label, cols, rows, onChange, blank, disabled, scene
                   <td key={c.key}>
                     {c.kind === 'check'
                       ? <input type="checkbox" className="lb-cellcheck" aria-label={`${c.label}, row ${i + 1}`} checked={Boolean(r[c.key])} disabled={disabled} onChange={(e) => set(i, c.key, e.target.checked)} />
+                      : c.kind === 'shot'
+                        ? <select className="lb-cell" aria-label={`${c.label}, row ${i + 1}`} value={String(r[c.key] ?? '')} disabled={disabled} onChange={(e) => set(i, c.key, e.target.value)}>
+                            <option value="">None</option>{(shotOptions?.(r) ?? []).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                          </select>
                       : c.kind === 'scene'
                         ? <select className="lb-cell" aria-label={`${c.label}, row ${i + 1}`} value={String(r[c.key] ?? '')} disabled={disabled} onChange={(e) => set(i, c.key, e.target.value)}>
                             <option value="">None</option>{sceneOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}

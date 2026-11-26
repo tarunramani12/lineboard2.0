@@ -4,8 +4,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { navState, type Ctx } from '../components/ProjectLayout'
 import { PageHeader } from '../components/PageHeader'
 import { canDownload } from '../lib/downloads'
-import { Badge, Banner, EmptyState, Icon, SceneChip, SwipeRow } from '../components/ui'
+import { Badge, Banner, Dialog, EmptyState, Icon, SceneChip, SwipeRow } from '../components/ui'
 import { ShotWindow } from '../components/ShotWindow'
+import { buildProgressInput, fetchProgress, refreshProgressFile, useProgressReports } from '../lib/progress'
 import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
 import { callSheetPdf } from '../lib/callsheetPdf'
@@ -27,6 +28,23 @@ import { supabase } from '../lib/supabase'
 const errText = (e: unknown) => (e instanceof Error && !('code' in e) ? e.message : friendlyError(e))
 const KEY = 'lineboard.callsheets.schedule.'
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+
+/** The OK take of a shot, filled in on the call sheet by the people who change status. Saves when you leave the box. */
+function OkTake({ shot, onSaved, onError }: { shot: { id: string; description: string; ok_take: string }; onSaved: () => void; onError: (m: string) => void }) {
+  const [v, setV] = useState(shot.ok_take)
+  useEffect(() => { setV(shot.ok_take) }, [shot.ok_take])
+  async function save() {
+    const next = v.trim()
+    if (next === shot.ok_take) return
+    const { error } = await supabase.from('shots').update({ ok_take: next }).eq('id', shot.id)
+    if (error) onError(errText(error)); else onSaved()
+  }
+  return (
+    <label className="lb-oktake"><span className="lb-sr">OK take of shot {shot.description || ''}</span>
+      <input className="lb-input" value={v} maxLength={60} placeholder="OK take" aria-label={`OK take of shot ${shot.description || ''}`.trim()} onChange={(e) => setV(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+    </label>
+  )
+}
 
 /** The one state of a call sheet: Not started, Editing (unlocked), Locked (ready to publish) or Published. */
 function SheetState({ sheet }: { sheet: { locked: boolean; rev_no: number } | undefined }) {
@@ -50,6 +68,10 @@ export default function CallSheetsPage() {
   const looksQ = useMakeupHair(pid, levelFor(b, 'makeup_hair') !== 'none')   // empty for teams that cannot read Makeup and hair
   const shotsQ = useShots(pid, true)
   const statusEd = canChangeStatus(b)
+  const progQ = useProgressReports(pid, true)
+  const [wrapOpen, setWrapOpen] = useState<null | 'wrap' | 'reopen'>(null)
+  const [wrapTime, setWrapTime] = useState('')
+  const [wrapNotes, setWrapNotes] = useState('')
   async function setShotStatus(id: string, status: ShotStatus) {
     setError(null)
     const { error: e } = await supabase.from('shots').update({ status }).eq('id', id)
@@ -238,9 +260,46 @@ export default function CallSheetsPage() {
   const published = Boolean(sheet && sheet.rev_no > 0 && latest)
   const showing: SheetSnapshot | null = published ? latest!.snapshot : editor ? live : null
   const dayShots = (shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === day.id)
-  const counts = { planned: 0, done: 0, dropped: 0 }
+  const counts = { planned: 0, done: 0, dropped: 0, skipped: 0 }
   for (const x of dayShots) counts[x.status]++
   const dayNo = days.indexOf(day) + 1
+  const wrapped = progQ.data?.reports.find((r) => r.day_id === day.id)
+  const placements = sched.data?.placements ?? [], shotPl = sched.data?.shotPlacements ?? []
+  const labelOfShot = (x: { id: string; scene_id: string }) => {
+    const sc = active.find((a) => a.id === x.scene_id); if (!sc) return ''
+    return shotLabel(sc, active.indexOf(sc), (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === x.id) + 1)
+  }
+  /** Shots of this block skipped on an earlier day (not shot, still to be done). */
+  const skippedBefore = (shotsQ.data ?? []).filter((x) => x.status === 'skipped').map((x) => ({ x, d: days.find((d) => d.id === shotDayId(x, placements, shotPl)) }))
+    .filter((r): r is { x: typeof r.x; d: NonNullable<typeof r.d> } => Boolean(r.d) && r.d!.day_date < day.day_date)
+    .sort((a, z) => a.d.day_date.localeCompare(z.d.day_date))
+  /** Earlier days of this block that had shots and were never wrapped. */
+  const unwrappedBefore = days.filter((d) => d.day_date < day.day_date && !progQ.data?.reports.some((r) => r.day_id === d.id) && (shotsQ.data ?? []).some((x) => shotDayId(x, placements, shotPl) === d.id))
+  async function rebuildFile() {
+    try {
+      const data = await fetchProgress(pid)
+      const input = buildProgressInput({ project: b.project.name, data, schedules, days: sched.data?.days ?? [], scenes: active.map((x) => ({ id: x.id, sort_order: x.sort_order, heading: x.heading, display_number: x.display_number })) })
+      await refreshProgressFile(pid, input)
+      void qc.invalidateQueries({ queryKey: ['progress-file', pid] })
+    } catch { /* the file in Files is rebuilt at the next wrap or reopen */ }
+  }
+  async function wrapOrReopen(mode: 'wrap' | 'reopen') {
+    setBusy(true); setError(null)
+    try {
+      if (mode === 'wrap') {
+        const labels: Record<string, string> = {}, sl: Record<string, string> = {}
+        for (const x of dayShots) { labels[x.id] = labelOfShot(x); const sc = active.find((a) => a.id === x.scene_id); if (sc) sl[sc.id] = lab(sc) }
+        const { error: e } = await supabase.rpc('wrap_day', { day: day!.id, wrap_time_in: wrapTime, notes_in: wrapNotes.trim(), labels, scene_labels: sl })
+        if (e) throw e
+      } else {
+        const { error: e } = await supabase.rpc('reopen_day', { day: day!.id })
+        if (e) throw e
+      }
+      setWrapOpen(null)
+      void qc.invalidateQueries({ queryKey: ['shots', pid] }); await qc.invalidateQueries({ queryKey: ['progress', pid] })
+      await rebuildFile()
+    } catch (e) { setError(errText(e)) } finally { setBusy(false) }
+  }
 
   async function start() {
     setBusy(true); setError(null)
@@ -330,6 +389,29 @@ export default function CallSheetsPage() {
             </section>
           )}
 
+          {statusEd && !wrapped && unwrappedBefore.length > 0 && (
+            <Banner kind="alert" lead={`${unwrappedBefore.length === 1 ? 'An earlier day was' : 'Earlier days were'} not wrapped.`}>
+              {unwrappedBefore.map((d) => `Day ${days.indexOf(d) + 1} (${formatDate(d.day_date, true)})`).join(', ')} {unwrappedBefore.length === 1 ? 'has' : 'have'} shots but no wrap. Wrap {unwrappedBefore.length === 1 ? 'it' : 'them'} so the shots are recorded in the progress report.
+              {' '}{unwrappedBefore.map((d) => <button key={d.id} type="button" className="lb-btn lb-btn--sm" style={{ marginLeft: 6 }} onClick={() => setSp({ day: d.id })}>Open day {days.indexOf(d) + 1}</button>)}
+            </Banner>
+          )}
+          {(statusEd || wrapped) && (
+            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Wrap the day">
+              <div className="lb-spread">
+                <div>
+                  <h3 className="lb-heading" style={{ margin: 0 }}>{wrapped ? 'Day wrapped' : 'Wrap the day'}</h3>
+                  <span className="lb-caption">
+                    {wrapped ? `Wrapped ${wrapped.wrap_time ? 'at ' + wrapped.wrap_time + ' ' : ''}by ${nameOf(wrapped.wrapped_by) || 'someone'}. The shots of this day are locked and the day is in the progress report.${wrapped.notes ? ' Notes: ' + wrapped.notes : ''}`
+                      : `When shooting is over, wrap the day. Shots still planned become skipped and the day goes into the progress report (${counts.planned} still planned).`}
+                  </span>
+                </div>
+                {statusEd && (wrapped
+                  ? <button className="lb-btn" disabled={busy} onClick={() => setWrapOpen('reopen')}>Reopen the day</button>
+                  : <button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => { setWrapTime(new Date().toTimeString().slice(0, 5)); setWrapNotes(''); setWrapOpen('wrap') }}>Wrap the day</button>)}
+              </div>
+            </section>
+          )}
+
           {editor && !sheet.locked && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
               <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
@@ -395,7 +477,7 @@ export default function CallSheetsPage() {
           )}
 
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Scenes and shots">
-            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Scenes and shots</h3>{dayShots.length > 0 && <span className="lb-caption">{counts.done} done, {counts.dropped} dropped, {counts.planned} planned</span>}</div>
+            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Scenes and shots</h3>{dayShots.length > 0 && <span className="lb-caption">{counts.done} done, {counts.dropped} dropped, {counts.skipped} skipped, {counts.planned} planned</span>}</div>
             {s.scenes.length === 0 ? <p className="lb-caption">No scenes are on this shoot day.</p> : s.scenes.map((x) => {
               const sc = active.find((a) => a.id === x.id), si = sc ? active.indexOf(sc) : -1
               const list = sc ? dayShots.filter((y) => y.scene_id === sc.id) : []
@@ -412,9 +494,10 @@ export default function CallSheetsPage() {
                       <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(y.id)}>{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</button>
                       <span className="lb-row lb-csshot-end">
                         {y.silent && <Badge kind="plain">SILENT</Badge>}
-                        {statusEd ? (
+                        {statusEd && !wrapped ? <OkTake shot={y} onSaved={() => void qc.invalidateQueries({ queryKey: ['shots', pid] })} onError={setError} /> : y.ok_take ? <Badge kind="plain">OK take {y.ok_take}</Badge> : null}
+                        {statusEd && !wrapped ? (
                           <span className="lb-seg" role="group" aria-label={`Status of shot ${y.description || ''}`.trim()}>
-                            {(['planned', 'done', 'dropped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={y.status === st} onClick={() => void setShotStatus(y.id, st)}>{STATUS_TEXT[st]}</button>)}
+                            {(['planned', 'done', 'dropped', 'skipped'] as ShotStatus[]).map((st) => <button key={st} type="button" aria-pressed={y.status === st} onClick={() => void setShotStatus(y.id, st)}>{STATUS_TEXT[st]}</button>)}
                           </span>
                         ) : <Badge kind={y.status === 'planned' ? 'stale' : 'plain'}>{STATUS_TEXT[y.status]}</Badge>}
                       </span>
@@ -423,6 +506,22 @@ export default function CallSheetsPage() {
                 </div>
               )
             })}
+          </section>
+
+          <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Skipped shots">
+            <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Skipped shots</h3><span className="lb-caption">{skippedBefore.length}</span></div>
+            {skippedBefore.length === 0 ? <p className="lb-caption">No shot of this block was skipped on an earlier day.</p> : (
+              <>
+                <p className="lb-caption">Shots planned for an earlier day of this block that were not shot.</p>
+                {skippedBefore.map(({ x, d }) => (
+                  <div key={x.id} className="lb-csshot lb-csshot--nested">
+                    <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setShotOpen(x.id)}>{labelOfShot(x)}</button>
+                    <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(x.id)}>{[sizeName(x.size), x.description].filter(Boolean).join(', ') || 'No description'}</button>
+                    <span className="lb-row lb-csshot-end"><Badge kind="plain">Skipped</Badge><span className="lb-caption">Day {days.indexOf(d) + 1} · {formatDate(d.day_date, true)}</span></span>
+                  </div>
+                ))}
+              </>
+            )}
           </section>
 
           <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Cast">
@@ -460,6 +559,26 @@ export default function CallSheetsPage() {
         </>
       )}
       {shotOpen && <ShotWindow shotId={shotOpen} onClose={() => setShotOpen(null)} />}
+      {wrapOpen === 'wrap' && (
+        <Dialog title="Wrap the day" onClose={() => { if (!busy) setWrapOpen(null) }}>
+          <div className="lb-stack">
+            <p>{counts.planned} {counts.planned === 1 ? 'shot is' : 'shots are'} still planned. {counts.planned === 1 ? 'It becomes' : 'They become'} skipped. The day goes into the progress report and its shots are locked. You can reopen the day later.</p>
+            <div className="lb-field"><label htmlFor="wrap-time">Wrap time</label><input id="wrap-time" type="time" className="lb-input" value={wrapTime} onChange={(e) => setWrapTime(e.target.value)} /></div>
+            <div className="lb-field"><label htmlFor="wrap-notes">Notes for the editor (optional)</label><textarea id="wrap-notes" className="lb-input lb-textarea" rows={3} maxLength={2000} value={wrapNotes} onChange={(e) => setWrapNotes(e.target.value)} /></div>
+            {error && <p className="lb-error" role="alert">{error}</p>}
+            <div className="lb-actions"><button className="lb-btn" disabled={busy} onClick={() => setWrapOpen(null)}>Cancel</button><button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void wrapOrReopen('wrap')}>{busy ? 'Wrapping' : 'Wrap the day'}</button></div>
+          </div>
+        </Dialog>
+      )}
+      {wrapOpen === 'reopen' && (
+        <Dialog title="Reopen the day?" onClose={() => { if (!busy) setWrapOpen(null) }}>
+          <div className="lb-stack">
+            <p>The day comes out of the progress report and its shots can be changed again. Shots skipped at the wrap go back to planned. Wrapping again skips them again.</p>
+            {error && <p className="lb-error" role="alert">{error}</p>}
+            <div className="lb-actions"><button className="lb-btn" disabled={busy} onClick={() => setWrapOpen(null)}>Keep it wrapped</button><button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => void wrapOrReopen('reopen')}>{busy ? 'Reopening' : 'Reopen the day'}</button></div>
+          </div>
+        </Dialog>
+      )}
     </>
   )
 }

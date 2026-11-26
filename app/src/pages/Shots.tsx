@@ -33,7 +33,7 @@ const VIEW_KEY = 'lb-shots-view-'
 function StatusMark({ status }: { status: ShotStatus }) {
   return (
     <span className={'lb-shotstatus lb-shotstatus--' + status}>
-      {status === 'done' ? <Icon name="check" /> : status === 'dropped' ? <Icon name="cross" /> : <span className="lb-ring" aria-hidden="true" />}
+      {status === 'done' ? <Icon name="check" /> : status === 'dropped' ? <Icon name="cross" /> : status === 'skipped' ? <Icon name="skip" /> : <span className="lb-ring" aria-hidden="true" />}
       {STATUS_TEXT[status]}
     </span>
   )
@@ -78,7 +78,7 @@ export default function Shots() {
     for (const s of shots) m.set(s.scene_id, [...(m.get(s.scene_id) ?? []), s])
     return m
   }, [shots])
-  const counts = { planned: 0, done: 0, dropped: 0 }
+  const counts = { planned: 0, done: 0, dropped: 0, skipped: 0 }
   for (const s of shots) counts[s.status]++
   const total = shots.length
   const [drag, setDrag] = useState<{ id: string; over: string | null; after: boolean } | null>(null)
@@ -153,7 +153,7 @@ export default function Shots() {
     <>
       {total > 0 && (
         <span className="lb-shotprogress" aria-label="Progress">
-          <span><b>{counts.done}</b> done · <b>{counts.dropped}</b> dropped · <b>{counts.planned}</b> planned</span>
+          <span><b>{counts.done}</b> done · <b>{counts.dropped}</b> dropped · <b>{counts.skipped}</b> skipped · <b>{counts.planned}</b> planned</span>
           <span className="lb-meter" aria-hidden="true"><span style={{ width: `${(counts.done / total) * 100}%` }} /><span className="is-dropped" style={{ width: `${(counts.dropped / total) * 100}%` }} /></span>
         </span>
       )}

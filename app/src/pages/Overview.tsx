@@ -6,6 +6,7 @@ import { useCallSheets, canEditSheets } from '../lib/callsheets'
 import { isOwner, levelFor, useScenes } from '../lib/project'
 import { dayEntries, formatDate, toIso, useScheduleData } from '../lib/schedule'
 import { useShots } from '../lib/shots'
+import { useProgressReports } from '../lib/progress'
 import { PageHeader } from '../components/PageHeader'
 
 /** The basics of the project, the coming shoot days with their call sheets, and anything waiting for this person. */
@@ -21,6 +22,7 @@ export default function Overview() {
   const shots = useShots(pid).data ?? []
   const sheets = useCallSheets(pid, canEditSheets(b)).data
   const today = toIso(new Date())
+  const wrappedDays = useProgressReports(pid, levelFor(b, 'call_sheets') !== 'none').data
   const seesSchedule = levelFor(b, 'schedule') !== 'none', seesSheets = levelFor(b, 'call_sheets') !== 'none'
 
   // upcoming shoot days that have something on them, in date order, each with its call sheet
@@ -29,6 +31,16 @@ export default function Overview() {
     .sort((a, z) => a.day_date.localeCompare(z.day_date))
     .slice(0, 5)
   const dayNo = (d: NonNullable<typeof sched>['days'][number]) => (sched?.days ?? []).filter((x) => x.schedule_id === d.schedule_id).sort((a, z) => a.day_date.localeCompare(z.day_date)).findIndex((x) => x.id === d.id) + 1
+
+  // today's shoot day, always shown with its call sheet
+  const todayDay = (sched?.days ?? []).filter((d) => d.day_date === today).sort((a, z) => Number(dayEntries(z.id, sched?.placements ?? [], sched?.shotPlacements ?? [], shots).length > 0) - Number(dayEntries(a.id, sched?.placements ?? [], sched?.shotPlacements ?? [], shots).length > 0))[0]
+  const stateOf = (dayId: string) => {
+    const sh = sheets?.sheets.get(dayId)
+    if (wrappedDays?.reports.some((r) => r.day_id === dayId)) return { text: 'Wrapped', kind: 'locked' as const }
+    if (!sh) return { text: 'Call sheet not ready', kind: 'omitted' as const }
+    if (sh.rev_no > 0) return { text: 'Published', kind: 'revised' as const }
+    return sh.locked ? { text: 'Locked, ready to publish', kind: 'plain' as const } : { text: 'Editing', kind: 'stale' as const }
+  }
 
   // anything waiting for this person
   const notes: { key: string; text: string; to: string }[] = []
@@ -55,6 +67,23 @@ export default function Overview() {
         </div>
       </div>
 
+      <section className="lb-box lb-stack" aria-label="Today's call sheet" style={{ padding: 16 }}>
+        <h2 className="lb-heading" style={{ margin: 0 }}>Today's call sheet</h2>
+        {!seesSheets
+          ? <p className="lb-caption">Call sheets are not open to your team. The admin can change this in Team and access.</p>
+          : !todayDay
+            ? <p className="lb-caption">No shoot day today.</p>
+            : (() => {
+              const st = stateOf(todayDay.id), sheet = sheets?.sheets.get(todayDay.id), open = canEditSheets(b) || Boolean(sheet && sheet.rev_no > 0)
+              return (
+                <Link to={open ? `callsheets?day=${todayDay.id}` : 'schedule'} className="lb-notice">
+                  <span><b>Day {dayNo(todayDay)}</b> {formatDate(todayDay.day_date, true)}{todayDay.location ? ` · ${todayDay.location}` : ''}</span>
+                  <Badge kind={st.kind}>{st.text}</Badge>
+                </Link>
+              )
+            })()}
+      </section>
+
       <section className="lb-box lb-stack" aria-label="Upcoming shoot days" style={{ padding: 16 }}>
         <h2 className="lb-heading" style={{ margin: 0 }}>Upcoming shoot days</h2>
         {!seesSchedule
@@ -63,11 +92,11 @@ export default function Overview() {
             ? <p className="lb-caption">{(sched?.schedules.length ?? 0) ? 'Nothing is scheduled from today on. Place scenes on a shoot day in Schedule.' : 'No block yet.'}</p>
             : upcoming.map((d) => {
               const sheet = sheets?.sheets.get(d.id)
-              const ready = Boolean(sheet && sheet.rev_no > 0)
+              const ready = Boolean(sheet && sheet.rev_no > 0), st = stateOf(d.id)
               return (
-                <Link key={d.id} to={seesSheets && ready ? `callsheets?day=${d.id}` : 'schedule'} className="lb-notice">
+                <Link key={d.id} to={seesSheets && (ready || canEditSheets(b)) ? `callsheets?day=${d.id}` : 'schedule'} className="lb-notice">
                   <span><b>Day {dayNo(d)}</b> {formatDate(d.day_date, true)}{d.location ? ` · ${d.location}` : ''}</span>
-                  {seesSheets && <Badge kind={ready ? 'revised' : 'omitted'}>{ready ? `Call sheet revision ${sheet!.rev_no}` : 'Call sheet not ready'}</Badge>}
+                  {seesSheets && <Badge kind={st.kind}>{st.text}</Badge>}
                 </Link>
               )
             })}

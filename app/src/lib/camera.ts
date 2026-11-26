@@ -7,7 +7,7 @@ export interface CameraReport {
   frame_rate: string; shutter: string; iso: string; white_balance: string; ac1: string; ac2: string; look_lut: string; notes: string; created_at: string; updated_at: string
 }
 export interface Take {
-  id: string; report_id: string; project_id: string; scene_id: string | null; slate: string; take: string; lens: string; t_stop: string; filter: string; nd: string
+  id: string; report_id: string; project_id: string; scene_id: string | null; shot_id: string | null; slate: string; take: string; lens: string; t_stop: string; filter: string; nd: string
   iso: string; shutter: string; white_balance: string; tc_in: string; tc_out: string; focus_distance: string; sound_roll: string
   circled: boolean; no_good: boolean; notes: string; position: number
 }

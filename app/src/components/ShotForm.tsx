@@ -22,10 +22,12 @@ export interface ShotFormProps {
   openShot: (id: string) => void
   /** Shown right under the Description field (the frame, and the lighting diagram). */
   belowDescription?: React.ReactNode
+  /** Opened from a call sheet: every field is read only. Only the status and the OK take can change, by people who change status. */
+  readOnly?: boolean
 }
 
 /** The shot's details form. It draws no dialog of its own: ShotWorkspace puts it in the shot dialog. */
-export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClose, onSaved, openShot, belowDescription }: ShotFormProps) {
+export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClose, onSaved, openShot, belowDescription, readOnly }: ShotFormProps) {
   const { b, pid } = useOutletContext<Ctx>()
   const [shot, setShot] = useState(() => (shot0 ? { ...shot0, size: sizeName(shot0.size) } : shot0))   // the version my changes are measured against; replaced when I merge
   const mine = teamsIEdit(b)
@@ -41,7 +43,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
   const [merge, setMerge] = useState<{ latest: Shot; fields: ShotField[]; pick: Record<string, 'mine' | 'theirs'> } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const ownerEd = shot ? canEditShotsFor(b, shot.team_id) : mine.length > 0
+  const ownerEd = (shot ? canEditShotsFor(b, shot.team_id) : mine.length > 0) && !readOnly
   const statusEd = canChangeStatus(b)
   const nameOf = (uid: string | null) => b.people.find((p) => p.account_id === uid)?.name ?? 'Someone'
   const index = shot ? inScene.findIndex((s) => s.id === shot.id) : -1
@@ -120,7 +122,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
       }
       const { error: e } = await supabase.from('shots').insert({
         project_id: pid, scene_id: scene.id, team_id: shot.team_id, position: slot.position,
-        ...Object.fromEntries(SHOT_FIELDS.map((f) => [f, shot[f]])),
+        ...Object.fromEntries(SHOT_FIELDS.filter((f) => f !== 'ok_take' && f !== 'report_comment').map((f) => [f, shot[f]])),
       })
       if (e) throw e
       onSaved(); onClose()
@@ -153,7 +155,7 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
             {shot && <button className="lb-btn lb-btn--sm" disabled={!next || dirty} onClick={() => next && openShot(next.id)} aria-label="Next shot">Next <span aria-hidden="true">→</span></button>}
           </span>
         </div>
-        <p className="lb-caption">{scene.heading || 'No heading yet'}{!ownerEd && shot ? ' · read only: you cannot change this shot' : ''}</p>
+        <p className="lb-caption">{scene.heading || 'No heading yet'}{readOnly ? ' · read only here. Change shots in the Shots section. You can mark it done or dropped and note the OK take.' : !ownerEd && shot ? ' · read only: you cannot change this shot' : ''}</p>
 
         {field('sh-desc', 'Description', <input id="sh-desc" className="lb-input" value={draft.description} maxLength={500} disabled={ro(ownerEd)} onChange={(e) => set('description', e.target.value)} placeholder="Wide of the kitchen, Anna at the sink" />)}
         {belowDescription}
@@ -164,16 +166,18 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
           {field('sh-move', 'Movement', <Choice id="sh-move" noun="movement" value={draft.movement} options={opts('movement', MOVEMENTS)} disabled={ro(ownerEd)} onChange={(v) => set('movement', v)} />)}
           {field('sh-time', 'Time to shoot', <Choice id="sh-time" noun="time, such as 45 min or 1 h 30" value={timeText(draft.minutes)} options={timeOptions} disabled={ro(ownerEd)} maxLength={20}
             onChange={(v) => { const m = v ? parseMinutes(v) : null; if (v && m === null) setError('Type the time as minutes or hours, for example 45, 1 h 30 or 1.5 h.'); else { setError(null); set('minutes', m) } }} />, 'Set-up and shooting together.')}
+          {field('sh-oktake', 'OK take', <input id="sh-oktake" className="lb-input" value={draft.ok_take} maxLength={60} disabled={ro(ownerEd || statusEd)} placeholder="3" onChange={(e) => set('ok_take', e.target.value)} />, 'The take that was good.')}
         </div>
         {field('sh-action', 'Action', <textarea id="sh-action" className="lb-input lb-textarea" rows={3} value={draft.action} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('action', e.target.value)} />)}
         <label className="lb-radio"><input type="checkbox" checked={draft.silent} disabled={ro(ownerEd)} onChange={(e) => set('silent', e.target.checked)} /><span>Silent shot (no sound recorded)</span></label>
+        {field('sh-rcomment', 'Comment for the progress report', <textarea id="sh-rcomment" className="lb-input lb-textarea" rows={3} maxLength={1000} value={draft.report_comment} disabled={ro(ownerEd || statusEd)} placeholder="Take 3 is the one: good performance. Take 1 NG, boom in shot." onChange={(e) => set('report_comment', e.target.value)} />, 'A few lines for the editor.')}
         {field('sh-notes', 'Notes', <textarea id="sh-notes" className="lb-input lb-textarea" rows={2} value={draft.notes} maxLength={3000} disabled={ro(ownerEd)} onChange={(e) => set('notes', e.target.value)} />)}
 
         <div className="lb-shotgrid">
           <div className="lb-field">
             <span className="lb-label">Status</span>
             <div className="lb-seg" role="group" aria-label="Status">
-              {(['planned', 'done', 'dropped'] as ShotStatus[]).map((s) => (
+              {(['planned', 'done', 'dropped', 'skipped'] as ShotStatus[]).map((s) => (
                 <button key={s} type="button" aria-pressed={status === s} aria-current={status === s ? 'true' : undefined} disabled={busy || !statusEd} onClick={() => setStatus(s)}>{STATUS_TEXT[s]}</button>
               ))}
             </div>
@@ -201,8 +205,8 @@ export function ShotForm({ shot: shot0, scene, sceneIndex, inScene, after, onClo
         {error && <p className="lb-error" role="alert">{error}</p>}
         <div className="lb-actions" style={{ justifyContent: 'space-between' }}>
           <span className="lb-row">
-            {shot && ownerEd && <button className="lb-btn" disabled={busy} onClick={duplicate}>Duplicate</button>}
-            {shot && ownerEd && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}>{confirmDelete ? 'Really delete this shot' : 'Delete'}</button>}
+            {shot && ownerEd && !readOnly && <button className="lb-btn" disabled={busy} onClick={duplicate}>Duplicate</button>}
+            {shot && ownerEd && !readOnly && <button className="lb-btn lb-btn--danger" disabled={busy} onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}>{confirmDelete ? 'Really delete this shot' : 'Delete'}</button>}
           </span>
           <span className="lb-row">
             <button className="lb-btn lb-btn--primary" disabled={busy || Boolean(merge) || !dirty || (!shot && !ownerEd) || (shot ? !(ownerEd || statusEd) : false)} onClick={save}>{busy ? 'Saving' : shot ? 'Save shot' : 'Add shot'}</button>

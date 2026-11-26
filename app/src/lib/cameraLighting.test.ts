@@ -4,7 +4,7 @@ import { nextNumber } from '../pages/Camera'
 import { diagramsForScene, nextFixtureNo, shapeInfo, type Diagram, type LightingData, type Shape } from './lighting'
 
 const report = (id: string, date: string | null, roll: string): CameraReport => ({ id, project_id: 'p', sheet_no: '', report_date: date, dop: '', camera: 'A', roll, body: '', codec: '', frame_rate: '', shutter: '', iso: '', white_balance: '', ac1: '', ac2: '', look_lut: '', notes: '', created_at: '2026-01-01', updated_at: '2026-01-01' })
-const take = (id: string, reportId: string, sceneId: string | null, position = 0): Take => ({ id, report_id: reportId, project_id: 'p', scene_id: sceneId, slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '', position })
+const take = (id: string, reportId: string, sceneId: string | null, position = 0): Take => ({ id, report_id: reportId, project_id: 'p', scene_id: sceneId, shot_id: null, slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '', position })
 
 describe('takesForScene', () => {
   // newest roll first in the data, as the page sorts it

@@ -14,7 +14,7 @@ import { CameraTab, ContinuityTab, LightingTab, LookTab, MakeupTab, NeedsTab, Pe
  * the other tabs show what each department has for the scene (read only, with an Edit button for people who may edit that department).
  * The window keeps one size on every tab. Edit beside the frame (or a diagram) opens it on a full page; closing that comes back to this window.
  */
-export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, capBytes, showUsage, canEditFrame, pid, ...form }: ShotFormProps & {
+export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, capBytes, showUsage, canEditFrame: canEditFrame0, pid, readOnly, ...form }: ShotFormProps & {
   tab: 'details' | 'frame' | ContextTab
   frame: Frame | undefined; urls: Map<string, string> | undefined; ratio: string
   usedByOthers: number; capBytes: number; showUsage: boolean; canEditFrame: boolean; pid: string
@@ -26,7 +26,8 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
   const shot: Shot | null = form.shot
   const scene: Scene = form.scene
   const title = shot ? 'Shot' : 'New shot'
-  const sc = useShotContext(scene, shot)
+  const canEditFrame = canEditFrame0 && !readOnly
+  const sc = useShotContext(scene, shot, readOnly)
   // Continuity comes right after Details (owner, 2026-11-22).
   const TABS: [ContextTab, string][] = [['continuity', 'Continuity'], ['people', 'Cast'], ['makeup', 'Makeup and hair'], ['where', 'Where and when'], ['needs', 'Needs'], ['look', 'Moodboard'], ['camera', 'Camera'], ['lighting', 'Lighting']]
   const below = (
@@ -53,7 +54,7 @@ export function ShotWorkspace({ tab: first, frame, urls, ratio, usedByOthers, ca
         ))}
       </div>
       <div className="lb-tabbody" hidden={tab !== 'details'}>
-        <ShotForm {...form} belowDescription={below} />
+        <ShotForm {...form} readOnly={readOnly} belowDescription={below} />
       </div>
       {tab === 'people' && <div className="lb-tabbody"><PeopleTab s={sc} /></div>}
       {tab === 'makeup' && <div className="lb-tabbody"><MakeupTab s={sc} /></div>}

@@ -11,6 +11,7 @@ import { CAMERA_LETTERS, RESULT_LABEL, TEST_TYPES, useCameraReports, useCameraTe
 import { canEditDept } from '../lib/deptGear'
 import { canDownload } from '../lib/downloads'
 import { isOwnerOrAdmin, useScenes } from '../lib/project'
+import { shotLabel, useShots } from '../lib/shots'
 import { sceneChoices } from '../lib/props'
 import { buildReportPdf, fileSafe, type Report } from '../lib/reportPdf'
 import { SECTIONS } from '../lib/sections'
@@ -45,15 +46,15 @@ export default function CameraPage() {
 }
 
 // ---------------------------------------------------------------------------------------------------- camera report
-const TAKE_FIELDS = ['scene_id', 'slate', 'take', 'lens', 't_stop', 'filter', 'nd', 'iso', 'shutter', 'white_balance', 'tc_in', 'tc_out', 'focus_distance', 'sound_roll', 'circled', 'no_good', 'notes']
+const TAKE_FIELDS = ['scene_id', 'shot_id', 'slate', 'take', 'lens', 't_stop', 'filter', 'nd', 'iso', 'shutter', 'white_balance', 'tc_in', 'tc_out', 'focus_distance', 'sound_roll', 'circled', 'no_good', 'notes']
 const TAKE_COLS: ColDef[] = [
-  { key: 'scene_id', label: 'Scene', kind: 'scene', w: 150 }, { key: 'slate', label: 'Slate', w: 70, max: 20 }, { key: 'take', label: 'Take', w: 60, max: 20 },
+  { key: 'scene_id', label: 'Scene', kind: 'scene', w: 150 }, { key: 'shot_id', label: 'Shot', kind: 'shot', w: 70 }, { key: 'slate', label: 'Slate', w: 70, max: 20 }, { key: 'take', label: 'Take', w: 60, max: 20 },
   { key: 'lens', label: 'Lens (mm)', w: 90, max: 40 }, { key: 't_stop', label: 'T-stop', w: 70, max: 20 }, { key: 'filter', label: 'Filter', w: 90, max: 60 }, { key: 'nd', label: 'ND', w: 60, max: 20 },
   { key: 'iso', label: 'ISO / EI', w: 80, max: 20 }, { key: 'shutter', label: 'Shutter', w: 80, max: 20 }, { key: 'white_balance', label: 'WB (K)', w: 80, max: 20 },
   { key: 'tc_in', label: 'TC in', w: 100, max: 20 }, { key: 'tc_out', label: 'TC out', w: 100, max: 20 }, { key: 'focus_distance', label: 'Focus dist.', w: 90, max: 40 },
   { key: 'sound_roll', label: 'Sound roll', w: 90, max: 40 }, { key: 'circled', label: 'OK', kind: 'check', w: 60 }, { key: 'no_good', label: 'NG', kind: 'check', w: 60 }, { key: 'notes', label: 'Notes', w: 200, max: 500 },
 ]
-const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '' })
+const blankTake = (): Omit<RowData, 'id'> => ({ scene_id: '', shot_id: '', slate: '', take: '', lens: '', t_stop: '', filter: '', nd: '', iso: '', shutter: '', white_balance: '', tc_in: '', tc_out: '', focus_distance: '', sound_roll: '', circled: false, no_good: false, notes: '' })
 const toRow = (t: Take): RowData => ({ id: t.id, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (t as unknown as Record<string, string | boolean | null>)[k] ?? ''])) }) as RowData
 
 function reportPdf(project: string, r: CameraReport, takes: Take[], scenes: { id: string; label: string }[]): Report {
@@ -93,6 +94,15 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
   const [state, setState] = useState<'saved' | 'saving' | 'error'>('saved')
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // the shots of the take's scene, numbered like in the Shots section, so a take can say which shot it belongs to
+  const shotsQ = useShots(pid)
+  const scenesAll = useScenes(pid).data
+  const shotOptionsOf = (row: RowData) => {
+    const sc = (scenesAll ?? []).find((x) => x.id === row.scene_id)
+    if (!sc) return []
+    const si = (scenesAll ?? []).filter((x) => x.status === 'active').findIndex((x) => x.id === sc.id)
+    return (shotsQ.data ?? []).filter((x) => x.scene_id === sc.id).map((x, n) => ({ id: x.id, label: shotLabel(sc, si, n + 1) }))
+  }
   const rowsRef = useRef(rows), fRef = useRef(f)
   const dirty = useRef(new Set<string>()), gone = useRef(new Set<string>()), headDirty = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -112,7 +122,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
       }
       if (del.length) { const { error: e } = await supabase.from('camera_report_takes').delete().in('id', del); if (e) throw e }
       const body = rowsRef.current.map((r, position) => ({ r, position })).filter(({ r }) => ids.includes(r.id))
-        .map(({ r, position }) => ({ id: r.id, report_id: report.id, project_id: pid, position, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, k === 'scene_id' && !r[k] ? null : r[k]])) }))
+        .map(({ r, position }) => ({ id: r.id, report_id: report.id, project_id: pid, position, ...Object.fromEntries(TAKE_FIELDS.map((k) => [k, (k === 'scene_id' || k === 'shot_id') && !r[k] ? null : r[k]])) }))
       if (body.length) { const { error: e } = await supabase.from('camera_report_takes').upsert(body); if (e) throw e }
       setState('saved'); setError(null); refresh()
     } catch (e) {
@@ -185,7 +195,7 @@ function RollView({ pid, report, takes, reports, sceneOptions, canEdit, onPick, 
           {head('cr-lut', 'Look / LUT', 'look_lut')}
         </div>
       </section>
-      <RowsEditor label="Takes" cols={TAKE_COLS} rows={rows} onChange={change} blank={blankTake} disabled={!canEdit} sceneOptions={sceneOptions} addLabel="+ Add take" noCopy sheet onAdd={plus}
+      <RowsEditor label="Takes" cols={TAKE_COLS} rows={rows} onChange={change} blank={blankTake} disabled={!canEdit} sceneOptions={sceneOptions} shotOptions={shotOptionsOf} addLabel="+ Add take" noCopy sheet onAdd={plus}
         extra={asking ? (
           <span className="lb-row" role="group" aria-label="Add a take">
             <span className="lb-caption">New take:</span>

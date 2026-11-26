@@ -33,7 +33,7 @@ export function ShotWindow({ shotId, onClose }: { shotId: string; onClose: () =>
   }
   return (
     <ShotWorkspace
-      key={shot.id} tab="details"
+      key={shot.id} tab="details" readOnly
       shot={shot} scene={scene} sceneIndex={scenes.findIndex((s) => s.id === scene.id)}
       inScene={shots.filter((s) => s.scene_id === scene.id)} after={null}
       onClose={onClose} onSaved={refresh} openShot={setId}

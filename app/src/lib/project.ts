@@ -102,6 +102,8 @@ export function useInvitesAndCodes(pid: string | undefined, teamIds: string[], e
 
 export const isOwner = (b: Bundle) => b.me.role === 'owner'
 export const isOwnerOrAdmin = (b: Bundle) => b.me.role === 'owner' || b.me.role === 'admin'
+/** Reads the whole script: owner, admins and everyone in the Direction team. */
+export const inDirection = (b: Bundle) => b.myLinks.some((l) => b.teams.find((t) => t.id === l.team_id)?.role_tag === 'direction')
 export const hodTeamIds = (b: Bundle) => b.myLinks.filter((l) => l.is_hod).map((l) => l.team_id)
 export const isAnyHod = (b: Bundle) => hodTeamIds(b).length > 0
 
@@ -110,6 +112,12 @@ export function levelFor(b: Bundle, key: SectionKey): AccessLevel {
   if (isOwnerOrAdmin(b)) return 'edit'
   let best: AccessLevel = 'none'
   for (const link of b.myLinks) {
+    // The Direction team owns the script: its head and Read, Write people edit, the rest of Direction read (matches database migration 0073).
+    if (key === 'script' && b.teams.find((t) => t.id === link.team_id)?.role_tag === 'direction') {
+      if (link.is_hod || link.can_edit) return 'edit'
+      best = 'view'
+      continue
+    }
     const row = b.access.find((a) => a.team_id === link.team_id && a.section === key)
     if (!row || row.level === 'none') continue
     if (row.level === 'edit' && (link.is_hod || link.can_edit)) return 'edit'

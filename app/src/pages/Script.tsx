@@ -14,7 +14,7 @@ import { removeFolder } from '../lib/storyboard'
 import { LINES_PER_PAGE, estimateLines, type Element } from '../lib/fountain'
 import { buildPdf, layoutScript, toFdx, toFountainFile, type ExportScene } from '../lib/exportScript'
 import { friendlyError } from '../lib/errors'
-import { isOwner, isOwnerOrAdmin, levelFor, useScenes } from '../lib/project'
+import { inDirection, isOwner, isOwnerOrAdmin, levelFor, useScenes } from '../lib/project'
 import {
   acquireLock, canReadScene, revisionColour, revisionLabel,
   useMyScriptAccess, useSceneLocks, useSceneTexts, type SceneText,
@@ -73,7 +73,7 @@ export default function Script() {
   const draftNote = routeState?.draft
   const sq = useScenes(pid)
   const scenes = useMemo(() => sq.data ?? [], [sq.data])
-  const everything = isOwnerOrAdmin(b)
+  const everything = isOwnerOrAdmin(b) || inDirection(b)
   const access = useMyScriptAccess(b.me.id, everything)
   const ids = useMemo(() => scenes.map((s) => s.id), [scenes])
   const texts = useSceneTexts(pid, ids)

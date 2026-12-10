@@ -180,6 +180,9 @@ export default function CallSheetsPage() {
     return ls.length ? `Look: ${ls.map((l) => l.name).join(', ')}${mins ? `. Needs ${minutesText(mins)}.` : ''}` : ''
   }
   const head = <PageHeader title="Call sheets" />
+  /** Minutes the shots of any day need (its shots plus pickups and extra shots). */
+  const neededOn = (dayId: string) => [...(shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === dayId), ...(dayShotsQ.data ?? []).filter((x) => x.day_id === dayId)].reduce((n, x) => n + (x.minutes ?? 0), 0)
+  const warningFor = (dayId: string, sheetId: string) => { const dr = sheetsQ.data?.drafts.get(sheetId); return timeWarning(neededOn(dayId), dr?.shoot_start, dr?.shoot_end) }
   if (st.locked) {
     return (<>{head}<EmptyState title="Call sheets are not open to your team" action={levelFor(b, 'call_sheets') === 'edit' ? undefined : <Link className="lb-btn" to="../team">Open Team and access</Link>}>The admin can change this in Team and access.</EmptyState></>)
   }
@@ -281,9 +284,6 @@ export default function CallSheetsPage() {
   }
   /** Total time to shoot today: every shot of the day plus its pickups and extra shots; a shot with no estimate counts as nothing. */
   const totalMinutes = [...dayShots, ...todayDS].reduce((n, x) => n + (x.minutes ?? 0), 0)
-  /** Minutes the shots of any day need (its shots plus pickups and extra shots). */
-  const neededOn = (dayId: string) => [...(shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === dayId), ...(dayShotsQ.data ?? []).filter((x) => x.day_id === dayId)].reduce((n, x) => n + (x.minutes ?? 0), 0)
-  const warningFor = (dayId: string, sheetId: string) => { const dr = sheetsQ.data?.drafts.get(sheetId); return timeWarning(neededOn(dayId), dr?.shoot_start, dr?.shoot_end) }
   const canTrim = editor && Boolean(sheet) && !sheet?.locked
   const dsLabels = dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesQ.data ?? [])
   /** Pickups and extra shots whose own shot is not in today's list (extra shots, and pickups added on another day for a shot not listed here). */

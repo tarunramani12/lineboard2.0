@@ -24,3 +24,11 @@ describe('reorderChanges', () => {
 })
 
 describe('sizeName', () => { it('shows short forms as full names and leaves others alone', () => { expect(sizeName('CU')).toBe('Close-up'); expect(sizeName(' ms ')).toBe('Medium shot'); expect(sizeName('Dutch angle')).toBe('Dutch angle'); expect(sizeName('')).toBe('') }) })
+
+describe('TIME_OPTIONS', () => {
+  it('steps by 5 minutes up to 2 hours and every option reads back to the same number', async () => {
+    const { TIME_OPTIONS, parseMinutes, timeText } = await import('./shots')
+    expect(TIME_OPTIONS.slice(0, 24)).toEqual(Array.from({ length: 24 }, (_, i) => (i + 1) * 5))
+    for (const m of TIME_OPTIONS) expect(parseMinutes(timeText(m))).toBe(m)
+  })
+})

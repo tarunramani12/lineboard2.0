@@ -45,8 +45,8 @@ export function timeText(m: number | null | undefined): string {
   const h = Math.floor(m / 60), r = m % 60
   return r ? `${h} h ${r} min` : `${h} h`
 }
-/** The ready-made times in the dropdown, in minutes. */
-export const TIME_OPTIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360]
+/** The ready-made times in the dropdown, in minutes: every 5 minutes up to 2 hours, then longer steps. Any other time is typed with Add new. */
+export const TIME_OPTIONS = [...Array.from({ length: 24 }, (_, i) => (i + 1) * 5), 150, 180, 210, 240, 300, 360, 480]
 /** Reads a typed time: "45", "45 min", "1 h", "1h 30", "1.5 hours", "1:30". Returns minutes, or null when it cannot be read. */
 export function parseMinutes(text: string): number | null {
   const t = text.trim().toLowerCase()

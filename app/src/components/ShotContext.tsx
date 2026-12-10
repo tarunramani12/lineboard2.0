@@ -247,13 +247,13 @@ export function NeedsTab({ s }: { s: ShotCtx }) {
       {s.see.props && (
         <Part title={`Props ${s.ctx.props.length}`} to="../props" edit={s.edit.props ? '../props' : undefined}>
           {s.ctx.props.length ? s.ctx.props.map((p) => <div key={p.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{p.name}{p.quantity > 1 ? ` × ${p.quantity}` : ''}</span>{p.description && <span className="lb-caption">{p.description}</span>}</div>) : <Empty>No props are linked to this scene yet.</Empty>}
-          <PickEditor s={s} kind=\"prop\" shown={s.ctx.props.map((p) => p.id)} noun=\"props\" />
+          <PickEditor s={s} kind="prop" shown={s.ctx.props.map((p) => p.id)} noun="props" />
         </Part>
       )}
       {s.see.gear && (
         <Part title={`Gear ${s.ctx.gear.length}`} to="../equipment" edit={s.edit.gear ? '../equipment' : undefined}>
           {s.ctx.gear.length ? s.ctx.gear.map((g) => <div key={g.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{g.name}{g.quantity > 1 ? ` × ${g.quantity}` : ''}</span>{(g.category || g.description) && <span className="lb-caption">{[g.category, g.description].filter(Boolean).join(' · ')}</span>}</div>) : <Empty>No gear is linked to this scene yet.</Empty>}
-          <PickEditor s={s} kind=\"gear\" shown={s.ctx.gear.map((g) => g.id)} noun=\"gear\" />
+          <PickEditor s={s} kind="gear" shown={s.ctx.gear.map((g) => g.id)} noun="gear" />
         </Part>
       )}
       {s.see.breakdown && (

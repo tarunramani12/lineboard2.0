@@ -99,7 +99,7 @@ export default function CallSheetsPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [shotOpen, setShotOpen] = useState<string | null>(null)
-  const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; base_location_id: string; call_times: CallTimes } | null>(null)
+  const [edit, setEdit] = useState<{ general_call: string; shoot_start: string; shoot_end: string; hospital: string; notes: string; base_location_id: string; call_times: CallTimes } | null>(null)
   useEffect(() => { setEdit(null); setError(null) }, [dayId])
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }); void qc.invalidateQueries({ queryKey: ['schedule', pid] }) }
   function choose(id: string) { setChosen(id); try { localStorage.setItem(KEY + pid, id) } catch { /* private window */ } }
@@ -138,7 +138,7 @@ export default function CallSheetsPage() {
     const partialOf = (x: { id: string }) => { const e = entries.find((y) => y.scene_id === x.id); const all = (shotsQ.data ?? []).filter((y) => y.scene_id === x.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
     const rows = crewQ.data?.rows ?? []
     return buildSnapshot({
-      project: b.project.name, schedule: current.name, days, day: d, draft: { general_call: dd?.general_call ?? '', hospital: dd?.hospital ?? '', notes: dd?.notes ?? '', call_times: dd?.call_times ?? {} },
+      project: b.project.name, schedule: current.name, days, day: d, draft: { general_call: dd?.general_call ?? '', shoot_start: dd?.shoot_start ?? '', shoot_end: dd?.shoot_end ?? '', hospital: dd?.hospital ?? '', notes: dd?.notes ?? '', call_times: dd?.call_times ?? {} },
       scenes, sceneInfo, partialOf, castRows: rows.filter((r) => r.kind === 'cast'), crewRows: rows.filter((r) => r.kind === 'crew'), sceneLabel: lab,
       locations: blocks.locations, locationOfScene: blocks.locationOfScene,
       looksOf: (personId, sceneIds) => (looksQ.data ? looksOfPersonInScenes(looksQ.data, personId, sceneIds).map((l) => l.name).join(', ') : ''),
@@ -354,7 +354,7 @@ export default function CallSheetsPage() {
     if (!sheet || !edit) return
     setBusy(true); setError(null)
     try {
-      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, hospital: edit.hospital.trim(), notes: edit.notes, base_location_id: edit.base_location_id || null, call_times: cleanTimes(edit.call_times) })
+      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, shoot_start: edit.shoot_start, shoot_end: edit.shoot_end, hospital: edit.hospital.trim(), notes: edit.notes, base_location_id: edit.base_location_id || null, call_times: cleanTimes(edit.call_times) })
       if (e) throw e
       setEdit(null); refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
@@ -453,11 +453,13 @@ export default function CallSheetsPage() {
 
           {editor && !sheet.locked && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
-              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', base_location_id: draft?.base_location_id ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
+              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', shoot_start: draft?.shoot_start ?? '', shoot_end: draft?.shoot_end ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', base_location_id: draft?.base_location_id ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
               {edit ? (
                 <>
                   <div className="lb-shotgrid">
                     <div className="lb-field"><label htmlFor="cs-call">General crew call</label><input id="cs-call" type="time" className="lb-input" value={edit.general_call} onChange={(e) => setEdit({ ...edit, general_call: e.target.value })} /></div>
+                    <div className="lb-field"><label htmlFor="cs-start">Shooting starts</label><input id="cs-start" type="time" className="lb-input" value={edit.shoot_start} onChange={(e) => setEdit({ ...edit, shoot_start: e.target.value })} /></div>
+                    <div className="lb-field"><label htmlFor="cs-end">Shooting ends</label><input id="cs-end" type="time" className="lb-input" value={edit.shoot_end} onChange={(e) => setEdit({ ...edit, shoot_end: e.target.value })} /></div>
                     <div className="lb-field"><label htmlFor="cs-hosp">Nearest hospital</label><input id="cs-hosp" className="lb-input" maxLength={300} value={edit.hospital} onChange={(e) => setEdit({ ...edit, hospital: e.target.value })} placeholder="Name, address, phone" /></div>
                   </div>
                   {(locQ.data?.locs.length ?? 0) > 0 && (
@@ -490,7 +492,7 @@ export default function CallSheetsPage() {
           )}
 
           <div className="lb-cs-cards">
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span>{totalMinutes > 0 && <span className="lb-caption">Total shooting time {timeText(totalMinutes)}</span>}</section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span>{(s.shoot_start || s.shoot_end) && <span className="lb-caption">Shooting {s.shoot_start || '–'} to {s.shoot_end || '–'}</span>}{totalMinutes > 0 && <span className="lb-caption">Total shooting time {timeText(totalMinutes)}</span>}</section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{locationLine(s) || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Scenes of the day</span>
               <span className="lb-row">{s.scenes.length ? s.scenes.map((x) => <span key={x.id}><SceneChip n={x.number} /></span>) : <span className="lb-muted">None yet</span>}</span></section>

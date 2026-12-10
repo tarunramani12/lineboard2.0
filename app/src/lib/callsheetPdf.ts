@@ -58,6 +58,10 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
       tall = Math.max(tall, ly - top)
     }
   })
+  if (s.shoot_start || s.shoot_end) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8)
+    doc.text(`${star('shoot_start')}${star('shoot_end')}Shooting ${s.shoot_start || '-'} to ${s.shoot_end || '-'}`, M, top + tall + 4.5); tall += 5
+  }
   y = top + tall + 4; rule()
 
   if (s.locations?.length) {

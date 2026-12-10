@@ -10,7 +10,7 @@ import { googleMapsUrl, type Loc } from './locations'
 export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string; locked: boolean; locked_at: string | null; locked_by: string | null }
 /** Call and make-up time of one person on one shoot day, kept on the draft by person id. */
 export type CallTimes = Record<string, { call?: string; makeup?: string }>
-export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; base_location_id?: string | null; call_times?: CallTimes; updated_at: string }
+export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; shoot_start?: string; shoot_end?: string; base_location_id?: string | null; call_times?: CallTimes; updated_at: string }
 export interface SheetRevision { id: string; sheet_id: string; rev_no: number; snapshot: SheetSnapshot; note: string; published_by: string | null; published_at: string }
 
 export interface SnapScene { id: string; number: string; heading: string; ie: string; tod: string; pages: string; partial?: string; cast: string[]; loc?: string }
@@ -25,6 +25,8 @@ export interface SnapCrew { department: string; people: SnapPerson[] }
 export interface SheetSnapshot {
   v: 1; project: string; schedule: string; day_no: number; day_count: number; date: string; location: string
   general_call: string; hospital: string; notes: string
+  /** When shooting starts and ends that day (optional; older sheets have none). */
+  shoot_start?: string; shoot_end?: string
   scenes: SnapScene[]; cast: SnapCast[]; crew: SnapCrew[]
   locations?: SnapLocation[]            // absent on sheets published before the Locations section existed
 }
@@ -57,7 +59,7 @@ export function useCallSheets(pid: string | undefined, editor: boolean) {
 
 export interface SnapshotInput {
   project: string; schedule: string; days: ShootDay[]; day: ShootDay
-  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes'> & { call_times?: CallTimes }
+  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes' | 'shoot_start' | 'shoot_end'> & { call_times?: CallTimes }
   scenes: Scene[]                                   // the scenes of the day, in order
   sceneInfo: (s: Scene) => { pages: string; cast: string[] }
   partialOf?: (s: Scene) => string                   // for example "2 of 3 shots" when only some shots are on this day
@@ -96,7 +98,7 @@ export function buildSnapshot(i: SnapshotInput): SheetSnapshot {
     .map(([department, people]) => ({ department, people: people.sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name)) }))
   return {
     v: 1, project: i.project, schedule: i.schedule, day_no: i.days.findIndex((d) => d.id === i.day.id) + 1, day_count: i.days.length,
-    date: i.day.day_date, location: i.day.location, general_call: i.draft.general_call, hospital: i.draft.hospital, notes: i.draft.notes, scenes, cast, crew,
+    date: i.day.day_date, location: i.day.location, general_call: i.draft.general_call, hospital: i.draft.hospital, notes: i.draft.notes, shoot_start: i.draft.shoot_start ?? '', shoot_end: i.draft.shoot_end ?? '', scenes, cast, crew,
     ...(i.locations?.length ? { locations: i.locations } : {}),
   }
 }
@@ -122,11 +124,11 @@ export function stable(x: unknown): string {
   return JSON.stringify(x) ?? 'null'
 }
 
-/** Which lines differ from the previous version. Keys: date, location, general_call, hospital, notes, scene:<id>, cast:<id>, crew:<id>. */
+/** Which lines differ from the previous version. Keys: date, location, general_call, hospital, notes, shoot_start, shoot_end, scene:<id>, cast:<id>, crew:<id>. */
 export function diffSnapshots(prev: SheetSnapshot | null | undefined, next: SheetSnapshot): SheetDiff {
   if (!prev) return NO_DIFF
   const changed = new Set<string>()
-  for (const k of ['date', 'location', 'general_call', 'hospital', 'notes'] as const) if (prev[k] !== next[k]) changed.add(k)
+  for (const k of ['date', 'location', 'general_call', 'hospital', 'notes', 'shoot_start', 'shoot_end'] as const) if ((prev[k] ?? '') !== (next[k] ?? '')) changed.add(k)
   const sig = stable
   // a location block changed when anything but the weather changed (the forecast moves every day and is not marked)
   const noWeather = (l: SnapLocation) => ({ ...l, weather: '' })

@@ -36,6 +36,12 @@ describe('diffSnapshots', () => {
     expect(diffCount(diffSnapshots(null, base()))).toBe(0)
     expect(diffCount(diffSnapshots(base(), base()))).toBe(0)
   })
+  it('marks a changed shooting start or end, but not an older sheet that has neither', () => {
+    const old = { ...base() } as SheetSnapshot; delete old.shoot_start; delete old.shoot_end
+    expect(diffCount(diffSnapshots(old, base()))).toBe(0)
+    const d = diffSnapshots(base(), { ...base(), shoot_start: '08:30', shoot_end: '18:00' })
+    expect([...d.changed].sort()).toEqual(['shoot_end', 'shoot_start'])
+  })
   it('ignores the key order the database gives back', () => {
     const prev = base()
     const reordered = JSON.parse(JSON.stringify(prev, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v)))

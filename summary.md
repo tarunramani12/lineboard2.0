@@ -693,3 +693,9 @@ Owner requests and decisions:
 ## Director and the script (2026-12-09)
 - Bug: a Director saw only locked scenes on the Script page, because script text was readable only by owner, admins and people with a `scene_access` row (new members get mode `none`). Rule now (owner decision): the Direction team owns the script. Every Direction member reads all of it; the head (director) and anyone the head gave Read, Write (`member_teams.can_edit`) edit it, whatever the team's Script level says. Other teams still read only the scenes the owner shares.
 - Migration `0073_director_script.sql` APPLIED (owner pasted it in the SQL Editor; functions verified live): `is_direction_member`, and `can_view_section`, `can_edit_section`, `can_read_scene_text` extended. App: `levelFor` and `inDirection` in `lib/project.ts`, `Script.tsx` treats Direction as reading everything. Suite `tests/directorscript.mjs` (11 checks) is chained into `npm test`. Not clicked through in a browser with a real Director account.
+
+## Update: call sheet top boxes (session of 2026-12-10)
+- Nearest hospital box has an Open in Maps link (screen and PDF), made from the typed text with `googleMapsUrl`; nothing stored.
+- Location box falls back to the day's places from its scenes (`locationLine` in `lib/callsheets.ts`) when the shoot day has no location text.
+- NEW "Crew meets at" choice in Details you add (call sheets editors): `call_sheet_drafts.base_location_id`, migration `0074_call_sheet_meeting_place.sql` APPLIED by Claude through the Supabase connector. It becomes the unit base (letter A); empty means the shoot day's location, else the first scene's place.
+- No tests added for `locationLine` or the new choice; not tried in a browser by Claude.

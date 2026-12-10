@@ -13,10 +13,10 @@ import { castNamesForScene, useCastCrew } from '../lib/castcrew'
 import { looksOfPersonInScenes, minutesText, useMakeupHair } from '../lib/makeupHair'
 import { callSheetPdf } from '../lib/callsheetPdf'
 import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
-import { platformMapsUrl, useLocations } from '../lib/locations'
+import { googleMapsUrl, platformMapsUrl, useLocations } from '../lib/locations'
 import { MET_CREDIT, fetchWeather, useDayWeather, withinForecast } from '../lib/weather'
 import {
-  buildLocations, buildSnapshot, canEditSheets, cleanTimes, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
+  buildLocations, buildSnapshot, canEditSheets, cleanTimes, locationLine, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
 } from '../lib/callsheets'
 import { friendlyError } from '../lib/errors'
 import { estimateLines } from '../lib/fountain'
@@ -99,7 +99,7 @@ export default function CallSheetsPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [shotOpen, setShotOpen] = useState<string | null>(null)
-  const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; call_times: CallTimes } | null>(null)
+  const [edit, setEdit] = useState<{ general_call: string; hospital: string; notes: string; base_location_id: string; call_times: CallTimes } | null>(null)
   useEffect(() => { setEdit(null); setError(null) }, [dayId])
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['callsheets', pid] }); void qc.invalidateQueries({ queryKey: ['schedule', pid] }) }
   function choose(id: string) { setChosen(id); try { localStorage.setItem(KEY + pid, id) } catch { /* private window */ } }
@@ -126,7 +126,7 @@ export default function CallSheetsPage() {
     return dayEntries(day.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? []).map((e) => active.find((s) => s.id === e.scene_id)).filter((s): s is NonNullable<typeof s> => Boolean(s))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, sched.data, shotsQ.data, active])
-  const locBase = useMemo(() => buildLocations(dayScenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: day?.location_id ?? null }), [dayScenes, locQ.data, day?.location_id])
+  const locBase = useMemo(() => buildLocations(dayScenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: draft?.base_location_id ?? day?.location_id ?? null }), [dayScenes, locQ.data, day?.location_id, draft?.base_location_id])
   const weather = useDayWeather(locBase.locations.map((l) => { const x = locQ.data?.locs.find((y) => y.id === l.id); return { id: l.id, lat: x?.lat ?? null, lng: x?.lng ?? null } }), day?.day_date)
   /** The copy of one shoot day's call sheet from everything it is built from. `weatherOf` gives a location's forecast line. */
   const buildFor = (d: ShootDay, weatherOf: (id: string) => string): SheetSnapshot | null => {
@@ -134,7 +134,7 @@ export default function CallSheetsPage() {
     const dsheet = sheetsQ.data?.sheets.get(d.id), dd = dsheet ? sheetsQ.data?.drafts.get(dsheet.id) : undefined
     const entries = dayEntries(d.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? [])
     const scenes = entries.map((e) => active.find((x) => x.id === e.scene_id)).filter((x): x is NonNullable<typeof x> => Boolean(x))
-    const blocks = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: d.location_id ?? null, weatherOf: (l) => weatherOf(l.id) })
+    const blocks = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: dd?.base_location_id ?? d.location_id ?? null, weatherOf: (l) => weatherOf(l.id) })
     const partialOf = (x: { id: string }) => { const e = entries.find((y) => y.scene_id === x.id); const all = (shotsQ.data ?? []).filter((y) => y.scene_id === x.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
     const rows = crewQ.data?.rows ?? []
     return buildSnapshot({
@@ -154,7 +154,7 @@ export default function CallSheetsPage() {
     for (const d of todo) {
       const sh = sheetsQ.data!.sheets.get(d.id)!
       const scenes = dayEntries(d.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? []).map((e) => active.find((x) => x.id === e.scene_id)).filter((x): x is NonNullable<typeof x> => Boolean(x))
-      const base = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: d.location_id ?? null })
+      const base = buildLocations(scenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: sheetsQ.data!.drafts.get(sh.id)?.base_location_id ?? d.location_id ?? null })
       const wm = new Map<string, string>()
       await Promise.all(base.locations.map(async (l) => {
         const x = locQ.data?.locs.find((y) => y.id === l.id)
@@ -351,7 +351,7 @@ export default function CallSheetsPage() {
     if (!sheet || !edit) return
     setBusy(true); setError(null)
     try {
-      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, hospital: edit.hospital.trim(), notes: edit.notes, call_times: cleanTimes(edit.call_times) })
+      const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, hospital: edit.hospital.trim(), notes: edit.notes, base_location_id: edit.base_location_id || null, call_times: cleanTimes(edit.call_times) })
       if (e) throw e
       setEdit(null); refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
@@ -450,13 +450,21 @@ export default function CallSheetsPage() {
 
           {editor && !sheet.locked && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Details">
-              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
+              <div className="lb-spread"><h3 className="lb-heading" style={{ margin: 0 }}>Details you add</h3>{!edit && <button className="lb-btn lb-btn--sm" onClick={() => setEdit({ general_call: draft?.general_call ?? '', hospital: draft?.hospital ?? '', notes: draft?.notes ?? '', base_location_id: draft?.base_location_id ?? '', call_times: draft?.call_times ?? {} })}><Icon name="pencil" /> Edit details</button>}</div>
               {edit ? (
                 <>
                   <div className="lb-shotgrid">
                     <div className="lb-field"><label htmlFor="cs-call">General crew call</label><input id="cs-call" type="time" className="lb-input" value={edit.general_call} onChange={(e) => setEdit({ ...edit, general_call: e.target.value })} /></div>
                     <div className="lb-field"><label htmlFor="cs-hosp">Nearest hospital</label><input id="cs-hosp" className="lb-input" maxLength={300} value={edit.hospital} onChange={(e) => setEdit({ ...edit, hospital: e.target.value })} placeholder="Name, address, phone" /></div>
                   </div>
+                  {(locQ.data?.locs.length ?? 0) > 0 && (
+                    <div className="lb-field"><label htmlFor="cs-base">Crew meets at</label>
+                      <select id="cs-base" className="lb-input" value={edit.base_location_id} onChange={(e) => setEdit({ ...edit, base_location_id: e.target.value })}>
+                        <option value="">Same as the shoot day{day?.location ? ` (${day.location})` : ', else the first scene'}</option>
+                        {(locQ.data?.locs ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                      </select>
+                      <span className="lb-caption">This place is the unit base and is listed first on the call sheet.</span></div>
+                  )}
                   <div className="lb-field"><label htmlFor="cs-notes">Notes</label><textarea id="cs-notes" className="lb-input lb-textarea" rows={3} maxLength={2000} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="Parking, catering, safety, anything the crew needs" /></div>
                   {live && (live.cast.some((c) => !c.id.startsWith('name:')) || live.crew.length > 0) && (
                     <div className="lb-field"><span className="lb-label">Call and make-up times for this day</span>
@@ -480,10 +488,10 @@ export default function CallSheetsPage() {
 
           <div className="lb-cs-cards">
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span></section>
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{s.location || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{locationLine(s) || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Scenes of the day</span>
               <span className="lb-row">{s.scenes.length ? s.scenes.map((x) => <span key={x.id}><SceneChip n={x.number} /></span>) : <span className="lb-muted">None yet</span>}</span></section>
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Nearest hospital</span><strong>{s.hospital || <span className="lb-muted">Not set</span>}</strong></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Nearest hospital</span><strong>{s.hospital || <span className="lb-muted">Not set</span>}</strong>{s.hospital.trim() && <a className="lb-btn lb-btn--sm" style={{ alignSelf: 'flex-start' }} href={platformMapsUrl(googleMapsUrl(s.hospital.trim()))} target="_blank" rel="noopener noreferrer">Open in Maps</a>}</section>
           </div>
 
           {s.locations && s.locations.length > 0 && (

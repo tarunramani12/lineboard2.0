@@ -1,5 +1,6 @@
-import type { SheetSnapshot } from './callsheets'
+import { locationLine, type SheetSnapshot } from './callsheets'
 import { formatDate } from './schedule'
+import { googleMapsUrl } from './locations'
 
 export interface PdfOptions { size: 'a4'; sentBy: string; sentAt: string | null; draft?: boolean; locked?: boolean }
 
@@ -43,7 +44,7 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
   doc.text(status, M, y); y += 3; rule()
 
   const col = usable / 3
-  const boxes: [string, string][] = [[`${star('general_call')}General call`, s.general_call || 'Not set'], [`${star('location')}Location`, s.location || 'Not set'], [`${star('hospital')}Nearest hospital`, s.hospital || 'Not set']]
+  const boxes: [string, string][] = [[`${star('general_call')}General call`, s.general_call || 'Not set'], [`${star('location')}Location`, locationLine(s) || 'Not set'], [`${star('hospital')}Nearest hospital`, s.hospital || 'Not set']]
   const top = y + 1
   let tall = 0
   boxes.forEach(([label, value], i) => {
@@ -51,6 +52,11 @@ export async function callSheetPdf(s: SheetSnapshot, o: PdfOptions): Promise<Blo
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(label.toUpperCase(), x, top + 3)
     doc.setFont('helvetica', 'bold'); doc.setFontSize(i === 0 ? 20 : 10)
     const lines = fit(value, col - 4); doc.text(lines, x, top + (i === 0 ? 11 : 8)); tall = Math.max(tall, (i === 0 ? 11 : 8) + (lines.length - 1) * 4.5)
+    if (i === 2 && s.hospital?.trim()) {
+      const ly = top + 8 + (lines.length - 1) * 4.5 + 4.5
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(0, 0, 238); doc.textWithLink('Open in Maps', x, ly, { url: googleMapsUrl(s.hospital.trim()) }); doc.setTextColor(0, 0, 0)
+      tall = Math.max(tall, ly - top)
+    }
   })
   y = top + tall + 4; rule()
 

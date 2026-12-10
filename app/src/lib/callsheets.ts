@@ -10,7 +10,7 @@ import { googleMapsUrl, type Loc } from './locations'
 export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string; locked: boolean; locked_at: string | null; locked_by: string | null }
 /** Call and make-up time of one person on one shoot day, kept on the draft by person id. */
 export type CallTimes = Record<string, { call?: string; makeup?: string }>
-export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; call_times?: CallTimes; updated_at: string }
+export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; base_location_id?: string | null; call_times?: CallTimes; updated_at: string }
 export interface SheetRevision { id: string; sheet_id: string; rev_no: number; snapshot: SheetSnapshot; note: string; published_by: string | null; published_at: string }
 
 export interface SnapScene { id: string; number: string; heading: string; ie: string; tod: string; pages: string; partial?: string; cast: string[]; loc?: string }
@@ -196,4 +196,12 @@ export function useSendLog(blockId: string | undefined, enabled: boolean) {
     queryKey: ['callsheet-sendlog', blockId], enabled: Boolean(blockId) && enabled, refetchInterval: 15_000,
     queryFn: async () => { const { data, error } = await supabase.rpc('call_sheet_send_log', { sid: blockId }); if (error) throw error; return (data ?? []) as SendLogRow[] },
   })
+}
+
+/** The Location line at the top of a call sheet: the text on the shoot day, else the day's places from its scenes (one name, or A Name, B Name). */
+export function locationLine(s: Pick<SheetSnapshot, 'location' | 'locations'>): string {
+  if (s.location?.trim()) return s.location.trim()
+  const l = s.locations ?? []
+  if (l.length === 1) return l[0].name
+  return l.map((x) => `${x.code} ${x.name}`).join(', ')
 }

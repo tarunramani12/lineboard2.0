@@ -129,7 +129,7 @@ export default function CallSheetsPage() {
   const locBase = useMemo(() => buildLocations(dayScenes, { locs: locQ.data?.locs ?? [], firstOf: locQ.data?.firstOf ?? new Map(), dayLocationId: draft?.base_location_id ?? day?.location_id ?? null }), [dayScenes, locQ.data, day?.location_id, draft?.base_location_id])
   const weather = useDayWeather(locBase.locations.map((l) => { const x = locQ.data?.locs.find((y) => y.id === l.id); return { id: l.id, lat: x?.lat ?? null, lng: x?.lng ?? null } }), day?.day_date)
   /** The copy of one shoot day's call sheet from everything it is built from. `weatherOf` gives a location's forecast line. */
-  const buildFor = (d: ShootDay, weatherOf: (id: string) => string): SheetSnapshot | null => {
+  const buildFor = (d: ShootDay, weatherOf: (id: string) => string, everyone = false): SheetSnapshot | null => {
     if (!current) return null
     const dsheet = sheetsQ.data?.sheets.get(d.id), dd = dsheet ? sheetsQ.data?.drafts.get(dsheet.id) : undefined
     const entries = dayEntries(d.id, sched.data?.placements ?? [], sched.data?.shotPlacements ?? [], shotsQ.data ?? [])
@@ -138,12 +138,16 @@ export default function CallSheetsPage() {
     const partialOf = (x: { id: string }) => { const e = entries.find((y) => y.scene_id === x.id); const all = (shotsQ.data ?? []).filter((y) => y.scene_id === x.id).length; return e && all > 0 && e.shot_ids.length < all ? `${e.shot_ids.length} of ${all} shots` : '' }
     const rows = crewQ.data?.rows ?? []
     return buildSnapshot({
-      project: b.project.name, schedule: current.name, days, day: d, draft: { general_call: dd?.general_call ?? '', shoot_start: dd?.shoot_start ?? '', shoot_end: dd?.shoot_end ?? '', hospital: dd?.hospital ?? '', notes: dd?.notes ?? '', call_times: dd?.call_times ?? {} },
+      project: b.project.name, schedule: current.name, days, day: d, draft: { general_call: dd?.general_call ?? '', shoot_start: dd?.shoot_start ?? '', shoot_end: dd?.shoot_end ?? '', hospital: dd?.hospital ?? '', notes: dd?.notes ?? '', not_called: everyone ? [] : dd?.not_called ?? [], call_times: dd?.call_times ?? {} },
       scenes, sceneInfo, partialOf, castRows: rows.filter((r) => r.kind === 'cast'), crewRows: rows.filter((r) => r.kind === 'crew'), sceneLabel: lab,
       locations: blocks.locations, locationOfScene: blocks.locationOfScene,
       looksOf: (personId, sceneIds) => (looksQ.data ? looksOfPersonInScenes(looksQ.data, personId, sceneIds).map((l) => l.name).join(', ') : ''),
     })
   }
+  /** Everyone the breakdown and the lists call for, including those taken off this call sheet (to show them with Add back). */
+  const everyone: SheetSnapshot | null = useMemo(() => (day && editor ? buildFor(day, () => '', true) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, looksQ.data, dayScenes, locQ.data, sheetsQ.data, editor])
   const live: SheetSnapshot | null = useMemo(() => (day ? buildFor(day, (id) => weather.get(id) ?? '') : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [day, current, days, draft, active, sched.data, shotsQ.data, crewQ.data, looksQ.data, texts.data, b.project.name, dayScenes, locQ.data, weather, sheetsQ.data])
@@ -280,6 +284,7 @@ export default function CallSheetsPage() {
   /** Minutes the shots of any day need (its shots plus pickups and extra shots). */
   const neededOn = (dayId: string) => [...(shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === dayId), ...(dayShotsQ.data ?? []).filter((x) => x.day_id === dayId)].reduce((n, x) => n + (x.minutes ?? 0), 0)
   const warningFor = (dayId: string, sheetId: string) => { const dr = sheetsQ.data?.drafts.get(sheetId); return timeWarning(neededOn(dayId), dr?.shoot_start, dr?.shoot_end) }
+  const canTrim = editor && Boolean(sheet) && !sheet?.locked
   const dsLabels = dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesQ.data ?? [])
   /** Pickups and extra shots whose own shot is not in today's list (extra shots, and pickups added on another day for a shot not listed here). */
   const dsLoose = todayDS.filter((d) => !d.parent_shot_id || !dayShots.some((x) => x.id === d.parent_shot_id))
@@ -350,6 +355,17 @@ export default function CallSheetsPage() {
       if (e) throw e
       const { error: e2 } = await supabase.from('call_sheet_drafts').insert({ sheet_id: data.id, project_id: pid })
       if (e2) throw e2
+      refresh()
+    } catch (e) { setError(errText(e)) } finally { setBusy(false) }
+  }
+  /** Take a person off this call sheet, or put them back. Only this day's call sheet changes; the script, breakdown and lists stay as they are. */
+  async function setNotCalled(id: string, out: boolean) {
+    if (!sheet) return
+    const cur = draft?.not_called ?? [], next = out ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)
+    setBusy(true); setError(null)
+    try {
+      const { error: e } = await supabase.from('call_sheet_drafts').update({ not_called: next }).eq('sheet_id', sheet.id)
+      if (e) throw e
       refresh()
     } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
@@ -605,7 +621,7 @@ export default function CallSheetsPage() {
                 <span className="lb-th">Character</span><span className="lb-th">Actor</span><span className="lb-th">Make-up</span><span className="lb-th">Call</span>
                 {s.cast.map((c) => (
                   <div key={c.id} className={'lb-csrow lb-csrow--table'} style={{ display: 'contents' }}>
-                    <span>{c.character}{c.look && <span className="lb-caption" style={{ display: 'block' }}>Look: {c.look}</span>}</span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
+                    <span>{c.character}{c.look && <span className="lb-caption" style={{ display: 'block' }}>Look: {c.look}</span>}{canTrim && <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" disabled={busy} aria-label={`Not needed on this day: ${c.character}`} onClick={() => void setNotCalled(c.id, true)}>Not needed</button>}</span><span>{c.actor || <span className="lb-muted">Not cast yet</span>}</span><span>{c.makeup || '–'}</span><span>{c.call || s.general_call || '–'}</span>
                   </div>
                 ))}
               </div>
@@ -619,12 +635,23 @@ export default function CallSheetsPage() {
                 <span className="lb-label">{d.department}</span>
                 {d.people.map((p) => (
                   <div key={p.id} className={'lb-cscrew'}>
-                    <span>{p.role || <span className="lb-muted">No role</span>}</span><span>{p.name}</span><span>{p.call || s.general_call || '–'}</span>
+                    <span>{p.role || <span className="lb-muted">No role</span>}</span><span>{p.name}{canTrim && <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" style={{ marginLeft: 8 }} disabled={busy} aria-label={`Not needed on this day: ${p.name}`} onClick={() => void setNotCalled(p.id, true)}>Not needed</button>}</span><span>{p.call || s.general_call || '–'}</span>
                   </div>
                 ))}
               </div>
             ))}
           </section>
+
+          {canTrim && (draft?.not_called?.length ?? 0) > 0 && (
+            <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Not called">
+              <h3 className="lb-heading" style={{ margin: 0 }}>Not called on this day</h3>
+              <p className="lb-caption">These people are in the scenes or the lists but are left off this call sheet. The crew does not see this list.</p>
+              {[...(everyone?.cast ?? []).map((c) => ({ id: c.id, label: `${c.character}${c.actor ? ` (${c.actor})` : ''}` })), ...(everyone?.crew ?? []).flatMap((d) => d.people.map((p) => ({ id: p.id, label: `${p.name}${p.role ? `, ${p.role}` : ''}` })))]
+                .filter((x) => draft?.not_called?.includes(x.id)).map((x) => (
+                  <div key={x.id} className="lb-spread"><span>{x.label}</span><button type="button" className="lb-btn lb-btn--sm" disabled={busy} onClick={() => void setNotCalled(x.id, false)}>Add back</button></div>
+                ))}
+            </section>
+          )}
 
           {s.notes && (
             <section className="lb-card lb-stack" style={{ padding: 16 }} aria-label="Notes"><h3 className="lb-heading" style={{ margin: 0 }}>Notes</h3><p style={{ whiteSpace: 'pre-wrap' }}>{s.notes}</p></section>

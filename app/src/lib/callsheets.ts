@@ -11,7 +11,7 @@ import { timeText } from './shots'
 export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string; locked: boolean; locked_at: string | null; locked_by: string | null }
 /** Call and make-up time of one person on one shoot day, kept on the draft by person id. */
 export type CallTimes = Record<string, { call?: string; makeup?: string }>
-export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; shoot_start?: string; shoot_end?: string; base_location_id?: string | null; call_times?: CallTimes; updated_at: string }
+export interface SheetDraft { sheet_id: string; general_call: string; hospital: string; notes: string; shoot_start?: string; shoot_end?: string; not_called?: string[]; base_location_id?: string | null; call_times?: CallTimes; updated_at: string }
 export interface SheetRevision { id: string; sheet_id: string; rev_no: number; snapshot: SheetSnapshot; note: string; published_by: string | null; published_at: string }
 
 export interface SnapScene { id: string; number: string; heading: string; ie: string; tod: string; pages: string; partial?: string; cast: string[]; loc?: string }
@@ -60,7 +60,7 @@ export function useCallSheets(pid: string | undefined, editor: boolean) {
 
 export interface SnapshotInput {
   project: string; schedule: string; days: ShootDay[]; day: ShootDay
-  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes' | 'shoot_start' | 'shoot_end'> & { call_times?: CallTimes }
+  draft: Pick<SheetDraft, 'general_call' | 'hospital' | 'notes' | 'shoot_start' | 'shoot_end' | 'not_called'> & { call_times?: CallTimes }
   scenes: Scene[]                                   // the scenes of the day, in order
   sceneInfo: (s: Scene) => { pages: string; cast: string[] }
   partialOf?: (s: Scene) => string                   // for example "2 of 3 shots" when only some shots are on this day
@@ -88,18 +88,20 @@ export function buildSnapshot(i: SnapshotInput): SheetSnapshot {
     if (rows.length) for (const r of rows) { if (!seen.has(r.id)) { seen.add(r.id); cast.push({ id: r.id, character: r.character || r.role, actor: r.name, call: i.draft.call_times?.[r.id]?.call ?? '', makeup: i.draft.call_times?.[r.id]?.makeup ?? '', ...(look(r.id) ? { look: look(r.id) } : {}) }) } }
     else cast.push({ id: 'name:' + n.toLowerCase(), character: n, actor: '', call: '', makeup: '' })
   }
+  const out = new Set(i.draft.not_called ?? [])
   const byDept = new Map<string, SnapPerson[]>()
   for (const r of i.crewRows) {
-    if (r.kind !== 'crew' || (!r.name && !r.account_id)) continue
+    if (r.kind !== 'crew' || (!r.name && !r.account_id) || out.has(r.id)) continue
     const dept = r.department || 'Crew'
     byDept.set(dept, [...(byDept.get(dept) ?? []), { id: r.id, name: r.name || 'Not named', role: r.role, call: i.draft.call_times?.[r.id]?.call ?? '' }])
   }
   const order = (d: string) => { const k = DEPARTMENT_ORDER.indexOf(d); return k < 0 ? 99 : k }
   const crew = [...byDept.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
     .map(([department, people]) => ({ department, people: people.sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name)) }))
+  const castShown = cast.filter((c) => !out.has(c.id))
   return {
     v: 1, project: i.project, schedule: i.schedule, day_no: i.days.findIndex((d) => d.id === i.day.id) + 1, day_count: i.days.length,
-    date: i.day.day_date, location: i.day.location, general_call: i.draft.general_call, hospital: i.draft.hospital, notes: i.draft.notes, shoot_start: i.draft.shoot_start ?? '', shoot_end: i.draft.shoot_end ?? '', scenes, cast, crew,
+    date: i.day.day_date, location: i.day.location, general_call: i.draft.general_call, hospital: i.draft.hospital, notes: i.draft.notes, shoot_start: i.draft.shoot_start ?? '', shoot_end: i.draft.shoot_end ?? '', scenes, cast: castShown, crew,
     ...(i.locations?.length ? { locations: i.locations } : {}),
   }
 }

@@ -89,3 +89,22 @@ describe('time needed against time chosen', () => {
     expect(timeWarning(600, '08:00', '16:00')).toContain('10 h')
   })
 })
+
+describe('people not called on a day', () => {
+  const build = (out: string[]) => buildSnapshot({
+    project: 'Film', schedule: 'Block 1', days: [day('d1', '2026-03-02')], day: day('d1', '2026-03-02'),
+    draft: { general_call: '', hospital: '', notes: '', not_called: out },
+    scenes: [scene('a', '1', 'INT. KITCHEN - DAY')], sceneInfo: () => ({ pages: '1', cast: ['Anna', 'Bob'] }),
+    castRows: [row({ id: 'c1', kind: 'cast', name: 'Maya', character: 'Anna' })],
+    crewRows: [row({ id: 'k1', name: 'Sam', role: 'Gaffer', department: 'Lighting and grip' }), row({ id: 'k2', name: 'Lee', role: 'Director', department: 'Direction' })],
+    sceneLabel: (s) => s.display_number ?? '',
+  })
+  it('keeps everyone when nobody is listed', () => {
+    expect(build([]).cast.map((c) => c.id)).toEqual(['c1', 'name:bob'])
+  })
+  it('leaves out an actor, a character with no actor yet, and a crew member, and drops an empty team', () => {
+    const s = build(['c1', 'name:bob', 'k2'])
+    expect(s.cast).toEqual([])
+    expect(s.crew.map((d) => d.department)).toEqual(['Lighting and grip'])
+  })
+})

@@ -24,7 +24,7 @@ import { levelFor, useScenes } from '../lib/project'
 import { dayEntries, eighthsLabel, eighthsOf, formatDate, formatRange, shotDayId, useScheduleData, type ShootDay } from '../lib/schedule'
 import { useSceneTexts } from '../lib/script'
 import { SECTIONS } from '../lib/sections'
-import { STATUS_TEXT, canChangeStatus, shotLabel, sizeName, useShots, type ShotStatus } from '../lib/shots'
+import { STATUS_TEXT, canChangeStatus, shotLabel, sizeName, timeText, useShots, type ShotStatus } from '../lib/shots'
 import { supabase } from '../lib/supabase'
 
 const errText = (e: unknown) => (e instanceof Error && !('code' in e) ? e.message : friendlyError(e))
@@ -275,6 +275,8 @@ export default function CallSheetsPage() {
     const sc = active.find((a) => a.id === x.scene_id); if (!sc) return ''
     return shotLabel(sc, active.indexOf(sc), (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === x.id) + 1)
   }
+  /** Total time to shoot today: every shot of the day plus its pickups and extra shots; a shot with no estimate counts as nothing. */
+  const totalMinutes = [...dayShots, ...todayDS].reduce((n, x) => n + (x.minutes ?? 0), 0)
   const dsLabels = dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesQ.data ?? [])
   /** Pickups and extra shots whose own shot is not in today's list (extra shots, and pickups added on another day for a shot not listed here). */
   const dsLoose = todayDS.filter((d) => !d.parent_shot_id || !dayShots.some((x) => x.id === d.parent_shot_id))
@@ -299,6 +301,7 @@ export default function CallSheetsPage() {
       <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setDsDialog({ kind: 'edit', shot: d, number: dsLabels.get(d.id) ?? d.label })}>{dsLabels.get(d.id) ?? d.label}</button>
       <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setDsDialog({ kind: 'edit', shot: d, number: dsLabels.get(d.id) ?? d.label })}>{[sizeName(d.size), d.description].filter(Boolean).join(', ') || 'No description'}</button>
       <span className="lb-row lb-csshot-end">
+        {d.minutes != null && <Badge kind="plain">{timeText(d.minutes)}</Badge>}
         {d.silent && <Badge kind="plain">SILENT</Badge>}
         <Badge kind="plain">{d.kind === 'pickup' ? 'Pickup' : 'Extra'}</Badge>
         {statusEd && !wrapped ? <OkTake shot={d} table="day_shots" onSaved={() => void qc.invalidateQueries({ queryKey: ['day-shots', pid] })} onError={setError} /> : d.ok_take ? <Badge kind="plain">OK take {d.ok_take}</Badge> : null}
@@ -487,7 +490,7 @@ export default function CallSheetsPage() {
           )}
 
           <div className="lb-cs-cards">
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span></section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span>{totalMinutes > 0 && <span className="lb-caption">Total shooting time {timeText(totalMinutes)}</span>}</section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{locationLine(s) || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Scenes of the day</span>
               <span className="lb-row">{s.scenes.length ? s.scenes.map((x) => <span key={x.id}><SceneChip n={x.number} /></span>) : <span className="lb-muted">None yet</span>}</span></section>
@@ -538,6 +541,7 @@ export default function CallSheetsPage() {
                       <button type="button" className="lb-stag lb-csshot-open" aria-label="Open shot" onClick={() => setShotOpen(y.id)}>{shotLabel(sc, si, (shotsQ.data ?? []).filter((z) => z.scene_id === sc.id).findIndex((z) => z.id === y.id) + 1)}</button>
                       <button type="button" className="lb-csshot-text lb-csshot-open" onClick={() => setShotOpen(y.id)}>{[sizeName(y.size), y.description].filter(Boolean).join(', ') || 'No description'}</button>
                       <span className="lb-row lb-csshot-end">
+                        {y.minutes != null && <Badge kind="plain">{timeText(y.minutes)}</Badge>}
                         {y.silent && <Badge kind="plain">SILENT</Badge>}
                         {addPickupButton(y)}
                         {statusEd && !wrapped ? <OkTake shot={y} onSaved={() => void qc.invalidateQueries({ queryKey: ['shots', pid] })} onError={setError} /> : y.ok_take ? <Badge kind="plain">OK take {y.ok_take}</Badge> : null}

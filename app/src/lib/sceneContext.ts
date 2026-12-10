@@ -6,6 +6,7 @@ import type { Prop } from './props'
 import type { BScene } from './breakdown'
 import { entriesForScene, type ContEntry, type ContinuityData } from './continuity'
 import { linkedTo, type Look, type LooksData } from './makeupHair'
+import type { ShotPicks } from './shotPicks'
 import { shotDayId, type Placement, type Schedule, type ShootDay, type ShotPlacement } from './schedule'
 
 /**
@@ -24,6 +25,8 @@ export interface SceneContextInput {
   breakdown?: BScene
   looks?: LooksData
   continuity?: ContinuityData
+  /** What this shot picked from the lists (per kind). A kind with picks replaces the scene's items; a kind without keeps them. */
+  picks?: ShotPicks
 }
 
 /** The looks chosen for one actor in a scene. `person` is null for looks that name no actor (they apply to any actor in the scene). */
@@ -56,19 +59,21 @@ export function whenOfShot(input: Pick<SceneContextInput, 'shot' | 'schedule'>):
 
 export function sceneContext(input: SceneContextInput): SceneContext {
   const { sceneId } = input
-  const rows = (input.people?.rows ?? []).filter((r) => linked(r.all_scenes, input.people?.scenes.get(r.id), sceneId))
+  const pk = input.picks ?? {}
+  const chosen = (kind: keyof ShotPicks, id: string) => (pk[kind] ?? []).includes(id)
+  const rows = (input.people?.rows ?? []).filter((r) => (r.kind === 'cast' && pk.cast?.length) ? chosen('cast', r.id) : linked(r.all_scenes, input.people?.scenes.get(r.id), sceneId))
   const when = whenOfShot(input)
 
   const first = input.locations?.firstOf.get(sceneId)
   const locations = (input.locations?.locs ?? [])
-    .filter((l) => linked(l.all_scenes, (input.locations?.scenes.get(l.id) ?? []).map((x) => x.scene_id), sceneId))
+    .filter((l) => pk.location?.length ? chosen('location', l.id) : linked(l.all_scenes, (input.locations?.scenes.get(l.id) ?? []).map((x) => x.scene_id), sceneId))
     .sort((a, b) => (a.id === first ? -1 : 0) - (b.id === first ? -1 : 0) || a.name.localeCompare(b.name))
 
-  const props = (input.props?.props ?? []).filter((p) => linked(p.all_scenes, input.props?.links.get(p.id), sceneId))
+  const props = (input.props?.props ?? []).filter((p) => pk.prop?.length ? chosen('prop', p.id) : linked(p.all_scenes, input.props?.links.get(p.id), sceneId))
   // gear belongs to a block: when the shot is scheduled, only that block's gear counts
-  const gear = (input.gear?.items ?? []).filter((g) => linked(g.all_scenes, input.gear?.links.get(g.id), sceneId) && (!when || g.schedule_id === when.block.id))
+  const gear = (input.gear?.items ?? []).filter((g) => pk.gear?.length ? chosen('gear', g.id) : linked(g.all_scenes, input.gear?.links.get(g.id), sceneId) && (!when || g.schedule_id === when.block.id))
 
-  const boards = (input.boards?.boards ?? []).filter((b) => linked(b.all_scenes, input.boards?.links.get(b.id), sceneId))
+  const boards = (input.boards?.boards ?? []).filter((b) => pk.mood?.length ? chosen('mood', b.id) : linked(b.all_scenes, input.boards?.links.get(b.id), sceneId))
     .map((board) => ({ board, images: input.boards?.images.get(board.id) ?? [] }))
 
   const cast = rows.filter((r) => r.kind === 'cast')
@@ -81,10 +86,11 @@ export function sceneContext(input: SceneContextInput): SceneContext {
 }
 
 /** The looks of a scene by actor: every actor of the scene (with an empty list when none is chosen), then looks that name nobody. */
-export function looksForShot(input: Pick<SceneContextInput, 'sceneId' | 'looks' | 'people'>, cast: CrewRow[]): LookGroup[] {
+export function looksForShot(input: Pick<SceneContextInput, 'sceneId' | 'looks' | 'people' | 'picks'>, cast: CrewRow[]): LookGroup[] {
   const d = input.looks
   if (!d) return []
-  const here = d.looks.filter((l) => linkedTo(l, d.scenes.get(l.id), input.sceneId))
+  const lp = input.picks?.look
+  const here = d.looks.filter((l) => lp?.length ? lp.includes(l.id) : linkedTo(l, d.scenes.get(l.id), input.sceneId))
   const peopleOf = (l: Look) => d.people.get(l.id) ?? []
   const groups: LookGroup[] = cast.map((person) => ({ person, looks: here.filter((l) => peopleOf(l).includes(person.id)) }))
   // an actor named on a look for this scene who is not on the scene's cast list still shows

@@ -87,3 +87,21 @@ describe('breakdown boxes', () => {
     expect(filledBoxes(undefined, NEEDS_BOXES)).toEqual([])
   })
 })
+
+describe('sceneContext with picks for one shot', () => {
+  it('a kind with picks replaces the scene list; other kinds keep it', () => {
+    const c = sceneContext({ ...base(), picks: { location: ['farm'], cast: ['other'], prop: ['gun'], mood: ['no'] } })
+    expect(c.locations.map((l) => l.id)).toEqual(['farm'])
+    expect(c.cast.map((r) => r.id)).toEqual(['other'])
+    expect(c.crew.map((r) => r.id)).toEqual(['gaffer', 'driver'])
+    expect(c.props.map((p) => p.id)).toEqual(['gun'])
+    expect(c.boards.map((x) => x.board.id)).toEqual(['no'])
+    expect(c.gear.map((g) => g.id)).toEqual(sceneContext(base()).gear.map((g) => g.id))
+  })
+  it('gear picked from another block still shows', () => {
+    expect(sceneContext({ ...base(), picks: { gear: ['light'] } }).gear.map((g) => g.id)).toEqual(['light'])
+  })
+  it('an empty list of picks means the scene list', () => {
+    expect(sceneContext({ ...base(), picks: { location: [] } }).locations.map((l) => l.id)).toEqual(['alley', 'bakery', 'sky'])
+  })
+})

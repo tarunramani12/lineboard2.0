@@ -22,6 +22,7 @@ import type { Look } from '../lib/makeupHair'
 import { takeCount, takesForScene, useCameraReports } from '../lib/camera'
 import { diagramsForScene, useLighting } from '../lib/lighting'
 import { ShotLighting } from './ShotLighting'
+import { canPickFor, useSetPicks, useShotPicks, type PickKind } from '../lib/shotPicks'
 
 export type ContextTab = 'people' | 'makeup' | 'where' | 'needs' | 'look' | 'continuity' | 'camera' | 'lighting'
 
@@ -47,6 +48,9 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
   const seeLighting = levelFor(b, 'lighting') !== 'none'
   const lighting = useLighting(pid, seeLighting).data
   const diagrams = useMemo(() => diagramsForScene(lighting, scene.id), [lighting, scene.id])
+  const picksQ = useShotPicks(pid).data
+  const myPicks = shot?.id ? picksQ?.get(shot.id) : undefined
+  const setPicks = useSetPicks(pid)
   const see = {
     makeup: seeMakeup, continuity: seeCont,
     people: levelFor(b, 'cast_crew') !== 'none',
@@ -62,9 +66,9 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
     people: see.people ? people : undefined, locations: see.locations ? locations : undefined,
     props: see.props ? props : undefined, gear: see.gear ? gear : undefined, boards: see.mood ? boards : undefined,
     schedule: see.schedule ? schedule : undefined, breakdown: see.breakdown ? breakdown : undefined,
-    looks: see.makeup ? looks : undefined, continuity: see.continuity ? continuity : undefined,
+    looks: see.makeup ? looks : undefined, continuity: see.continuity ? continuity : undefined, picks: myPicks,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [scene.id, shot?.id, people, locations, props, gear, boards, schedule, breakdown, looks, continuity, see.continuity, see.makeup, see.people, see.locations, see.props, see.gear, see.mood, see.schedule, see.breakdown])
+  }), [scene.id, shot?.id, myPicks, people, locations, props, gear, boards, schedule, breakdown, looks, continuity, see.continuity, see.makeup, see.people, see.locations, see.props, see.gear, see.mood, see.schedule, see.breakdown])
   const generalCall = useMemo(() => {
     if (!ctx.when || !sheets) return ''
     const sheet = sheets.sheets.get(ctx.when.day.id)
@@ -93,7 +97,22 @@ export function useShotContext(scene: Scene, shot: { id: string; scene_id: strin
     props: mayEdit('props'), gear: mayEdit('equipment'), breakdown: mayEdit('breakdown'), mood: mayEdit('moodboard'),
     continuity: mayEdit('continuity'), camera: mayEdit('camera'), lighting: mayEdit('lighting'),
   }
-  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, seeLighting, edit, sceneId: scene.id, camera, diagrams, lightData: lighting }
+  // Picking from the lists, per shot. Only for a saved shot, and only for the people the database lets (canPickFor mirrors it).
+  const when = ctx.when
+  const pick = {
+    can: Object.fromEntries((['location', 'cast', 'mood', 'prop', 'gear', 'look'] as PickKind[]).map((k) => [k, Boolean(shot?.id) && !readOnly && canPickFor(b, k)])) as Record<PickKind, boolean>,
+    picks: myPicks,
+    set: (kind: PickKind, after: string[]) => setPicks(shot!.id, kind, myPicks?.[kind] ?? [], after),
+    options: {
+      location: (see.locations ? locations?.locs ?? [] : []).map((l) => ({ id: l.id, label: l.name })),
+      cast: (see.people ? people?.rows ?? [] : []).filter((r) => r.kind === 'cast').map((r) => ({ id: r.id, label: [displayName(r) || r.name, r.character && `as ${r.character}`].filter(Boolean).join(' ') || 'Cast member' })),
+      mood: (see.mood ? boards?.boards ?? [] : []).map((x) => ({ id: x.id, label: x.title })),
+      prop: (see.props ? props?.props ?? [] : []).map((x) => ({ id: x.id, label: x.name })),
+      gear: (see.gear ? gear?.items ?? [] : []).filter((g) => !when || g.schedule_id === when.block.id).map((x) => ({ id: x.id, label: x.name })),
+      look: (see.makeup ? looks?.looks ?? [] : []).map((x) => ({ id: x.id, label: x.name })),
+    } as Record<PickKind, { id: string; label: string }[]>,
+  }
+  return { ctx, generalCall, counts, visible, needsBoxes, lookBoxes, see, seeLighting, edit, pick, sceneId: scene.id, camera, diagrams, lightData: lighting }
 }
 type ShotCtx = ReturnType<typeof useShotContext>
 
@@ -105,6 +124,35 @@ const Part = ({ title, to, link, edit, children }: { title: string; to?: string;
     {children}
   </section>
 )
+
+/** Pick from the existing list for THIS shot (people the database lets only). Chips show what the shot has; the dropdown adds from the rest. Nothing is created here. */
+function PickEditor({ s, kind, shown, noun }: { s: ShotCtx; kind: PickKind; shown: string[]; noun: string }) {
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!s.pick.can[kind]) return null
+  const all = s.pick.options[kind], label = (id: string) => all.find((o) => o.id === id)?.label ?? 'Item'
+  const own = (s.pick.picks?.[kind]?.length ?? 0) > 0
+  const run = async (after: string[]) => { setBusy(true); setErr(null); try { await s.pick.set(kind, after) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save. Try again.') } finally { setBusy(false) } }
+  const rest = all.filter((o) => !shown.includes(o.id))
+  return (
+    <div className="lb-stack" style={{ gap: 6 }}>
+      {shown.length > 0 && (
+        <div className="lb-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {shown.map((id) => <button key={id} type="button" className="lb-btn lb-btn--sm" disabled={busy} onClick={() => void run(shown.filter((x) => x !== id))} aria-label={`Remove ${label(id)} from this shot`}>{label(id)} ×</button>)}
+        </div>
+      )}
+      <div className="lb-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <select className="lb-input" style={{ maxWidth: 280 }} value="" disabled={busy || rest.length === 0} aria-label={`Add ${noun} to this shot`} onChange={(e) => { if (e.target.value) void run([...shown, e.target.value]) }}>
+          <option value="">{rest.length ? `Add ${noun}…` : `No more ${noun} to add`}</option>
+          {rest.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+        {own && <button type="button" className="lb-btn lb-btn--sm lb-btn--quiet" disabled={busy} onClick={() => void run([])}>Use the scene's list</button>}
+      </div>
+      <span className="lb-caption">{own ? 'Chosen for this shot only.' : 'Showing the scene\'s list. Add or remove to choose for this shot only.'}</span>
+      {err && <span className="lb-caption" role="alert" style={{ color: 'var(--lb-danger, #b3261e)' }}>{err}</span>}
+    </div>
+  )
+}
 
 export function PeopleTab({ s }: { s: ShotCtx }) {
   const paths = s.ctx.cast.map((r) => r.picture_path).filter((x): x is string => Boolean(x))
@@ -122,7 +170,7 @@ export function PeopleTab({ s }: { s: ShotCtx }) {
   }
   return (
     <div className="lb-stack">
-      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew" edit={s.edit.people ? '../cast' : undefined}>{s.ctx.cast.length ? s.ctx.cast.map(row) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}</Part>
+      <Part title={`Cast ${s.ctx.cast.length}`} to="../cast" link="Open Cast and crew" edit={s.edit.people ? '../cast' : undefined}>{s.ctx.cast.length ? s.ctx.cast.map(row) : <Empty>No cast is linked to this scene yet. Link people to scenes on the Cast and crew page.</Empty>}<PickEditor s={s} kind="cast" shown={s.ctx.cast.map((r) => r.id)} noun="cast" /></Part>
       {photo && <PhotoOverlay src={photo.src} alt={photo.name} onClose={() => setPhoto(null)} />}
     </div>
   )
@@ -152,6 +200,7 @@ export function MakeupTab({ s }: { s: ShotCtx }) {
       {groups.length === 0 ? <Empty>No makeup or hair look is set for this scene yet.</Empty> : groups.map((g) => (
         <Part key={g.person?.id ?? 'any'} title={g.person ? `Makeup and hair for ${names.get(g.person.id) ?? (g.person.name || 'another actor')}` : `Makeup and hair for any actor ${g.looks.length}`} to="../makeup-hair" edit={s.edit.makeup ? `../makeup-hair?look=${g.looks[0]?.id ?? ''}` : undefined}><ul className="lb-looklist">{g.looks.map(lookItem)}</ul></Part>
       ))}
+      <PickEditor s={s} kind="look" shown={[...new Set(groups.flatMap((g) => g.looks.map((l) => l.id)))]} noun="looks" />
     </div>
   )
 }
@@ -186,6 +235,7 @@ export function WhereTab({ s }: { s: ShotCtx }) {
             </div>
           )
         })}
+        <PickEditor s={s} kind="location" shown={s.ctx.locations.map((l) => l.id)} noun="locations" />
       </Part>
     </div>
   )
@@ -197,11 +247,13 @@ export function NeedsTab({ s }: { s: ShotCtx }) {
       {s.see.props && (
         <Part title={`Props ${s.ctx.props.length}`} to="../props" edit={s.edit.props ? '../props' : undefined}>
           {s.ctx.props.length ? s.ctx.props.map((p) => <div key={p.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{p.name}{p.quantity > 1 ? ` × ${p.quantity}` : ''}</span>{p.description && <span className="lb-caption">{p.description}</span>}</div>) : <Empty>No props are linked to this scene yet.</Empty>}
+          <PickEditor s={s} kind=\"prop\" shown={s.ctx.props.map((p) => p.id)} noun=\"props\" />
         </Part>
       )}
       {s.see.gear && (
         <Part title={`Gear ${s.ctx.gear.length}`} to="../equipment" edit={s.edit.gear ? '../equipment' : undefined}>
           {s.ctx.gear.length ? s.ctx.gear.map((g) => <div key={g.id} className="lb-stack" style={{ gap: 0 }}><span className="lb-body-strong">{g.name}{g.quantity > 1 ? ` × ${g.quantity}` : ''}</span>{(g.category || g.description) && <span className="lb-caption">{[g.category, g.description].filter(Boolean).join(' · ')}</span>}</div>) : <Empty>No gear is linked to this scene yet.</Empty>}
+          <PickEditor s={s} kind=\"gear\" shown={s.ctx.gear.map((g) => g.id)} noun=\"gear\" />
         </Part>
       )}
       {s.see.breakdown && (
@@ -233,6 +285,7 @@ export function LookTab({ s }: { s: ShotCtx }) {
               )}
             </div>
           ))}
+          <PickEditor s={s} kind="mood" shown={s.ctx.boards.map((x) => x.board.id)} noun="mood boards" />
         </Part>
       )}
       {s.see.breakdown && s.lookBoxes.length > 0 && (

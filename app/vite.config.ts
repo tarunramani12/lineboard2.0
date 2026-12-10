@@ -60,5 +60,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Scripts live in assets/js. An earlier deploy let the edge cache keep the app's page in place of a script (the host answers a missing file with the page,
+  // and /assets/* is cached for a year), which stopped the PDF from loading. New addresses are not affected, so this also frees any other poisoned file.
+  build: { rollupOptions: { output: { entryFileNames: 'assets/js/[name]-[hash].js', chunkFileNames: 'assets/js/[name]-[hash].js' } } },
   test: { environment: 'node' },
 })

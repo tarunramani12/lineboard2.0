@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSnapshot, diffCount, diffSnapshots, type SheetSnapshot } from './callsheets'
+import { buildSnapshot, checkDayTimes, diffCount, diffSnapshots, type SheetSnapshot } from './callsheets'
 import type { CrewRow } from './castcrew'
 import type { Scene } from './types'
 import type { ShootDay } from './schedule'
@@ -56,5 +56,21 @@ describe('diffSnapshots', () => {
     expect([...d.changed].sort()).toEqual(['cast:c1', 'crew:k1', 'general_call', 'location', 'scene:b'])
     expect(d.removed.scenes).toEqual(['1 INT. KITCHEN - DAY'])
     expect(d.removed.crew).toEqual(['Lee'])
+  })
+})
+
+describe('checkDayTimes', () => {
+  it('accepts sensible times and empty ones', () => {
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '08:00', shoot_end: '18:00' })).toEqual({})
+    expect(checkDayTimes({ general_call: '', shoot_start: '', shoot_end: '' })).toEqual({})
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '07:00', shoot_end: '' })).toEqual({})
+  })
+  it('refuses a start before the general call', () => {
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '06:30', shoot_end: '' }).start).toContain('07:00')
+  })
+  it('refuses an end before or at the start, or before the call when there is no start', () => {
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '08:00', shoot_end: '07:59' }).end).toContain('08:00')
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '08:00', shoot_end: '08:00' }).end).toBeTruthy()
+    expect(checkDayTimes({ general_call: '07:00', shoot_start: '', shoot_end: '06:00' }).end).toContain('07:00')
   })
 })

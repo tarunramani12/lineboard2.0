@@ -16,7 +16,7 @@ import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
 import { googleMapsUrl, platformMapsUrl, useLocations } from '../lib/locations'
 import { MET_CREDIT, fetchWeather, useDayWeather, withinForecast } from '../lib/weather'
 import {
-  buildLocations, buildSnapshot, canEditSheets, cleanTimes, locationLine, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
+  buildLocations, buildSnapshot, canEditSheets, cleanTimes, checkDayTimes, locationLine, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
 } from '../lib/callsheets'
 import { friendlyError } from '../lib/errors'
 import { estimateLines } from '../lib/fountain'
@@ -352,6 +352,8 @@ export default function CallSheetsPage() {
   }
   async function saveDetails() {
     if (!sheet || !edit) return
+    const bad = checkDayTimes(edit)
+    if (bad.start || bad.end) { setError(bad.start ?? bad.end ?? null); return }
     setBusy(true); setError(null)
     try {
       const { error: e } = await supabase.from('call_sheet_drafts').upsert({ sheet_id: sheet.id, project_id: pid, general_call: edit.general_call, shoot_start: edit.shoot_start, shoot_end: edit.shoot_end, hospital: edit.hospital.trim(), notes: edit.notes, base_location_id: edit.base_location_id || null, call_times: cleanTimes(edit.call_times) })
@@ -458,8 +460,8 @@ export default function CallSheetsPage() {
                 <>
                   <div className="lb-shotgrid">
                     <div className="lb-field"><label htmlFor="cs-call">General crew call</label><input id="cs-call" type="time" className="lb-input" value={edit.general_call} onChange={(e) => setEdit({ ...edit, general_call: e.target.value })} /></div>
-                    <div className="lb-field"><label htmlFor="cs-start">Shooting starts</label><input id="cs-start" type="time" className="lb-input" value={edit.shoot_start} onChange={(e) => setEdit({ ...edit, shoot_start: e.target.value })} /></div>
-                    <div className="lb-field"><label htmlFor="cs-end">Shooting ends</label><input id="cs-end" type="time" className="lb-input" value={edit.shoot_end} onChange={(e) => setEdit({ ...edit, shoot_end: e.target.value })} /></div>
+                    <div className="lb-field"><label htmlFor="cs-start">Shooting starts</label><input id="cs-start" type="time" className="lb-input" value={edit.shoot_start} min={edit.general_call || undefined} aria-invalid={Boolean(checkDayTimes(edit).start)} onChange={(e) => setEdit({ ...edit, shoot_start: e.target.value })} />{checkDayTimes(edit).start && <span className="lb-caption" role="alert">{checkDayTimes(edit).start}</span>}</div>
+                    <div className="lb-field"><label htmlFor="cs-end">Shooting ends</label><input id="cs-end" type="time" className="lb-input" value={edit.shoot_end} min={edit.shoot_start || edit.general_call || undefined} aria-invalid={Boolean(checkDayTimes(edit).end)} onChange={(e) => setEdit({ ...edit, shoot_end: e.target.value })} />{checkDayTimes(edit).end && <span className="lb-caption" role="alert">{checkDayTimes(edit).end}</span>}</div>
                     <div className="lb-field"><label htmlFor="cs-hosp">Nearest hospital</label><input id="cs-hosp" className="lb-input" maxLength={300} value={edit.hospital} onChange={(e) => setEdit({ ...edit, hospital: e.target.value })} placeholder="Name, address, phone" /></div>
                   </div>
                   {(locQ.data?.locs.length ?? 0) > 0 && (
@@ -485,7 +487,7 @@ export default function CallSheetsPage() {
                       </div>
                     </div>
                   )}
-                  <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy} onClick={() => void saveDetails()}>Save details</button><button className="lb-btn" onClick={() => setEdit(null)}>Cancel</button></div>
+                  <div className="lb-row"><button className="lb-btn lb-btn--primary" disabled={busy || Boolean(checkDayTimes(edit).start || checkDayTimes(edit).end)} onClick={() => void saveDetails()}>Save details</button><button className="lb-btn" onClick={() => setEdit(null)}>Cancel</button></div>
                 </>
               ) : <p className="lb-caption">The general call, nearest hospital and notes. The location comes from the shoot day, the scenes and cast from the schedule and breakdown, and the people from Cast and crew. Call and make-up times are set here, per day.</p>}
             </section>

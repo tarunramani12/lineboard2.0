@@ -207,3 +207,12 @@ export function locationLine(s: Pick<SheetSnapshot, 'location' | 'locations'>): 
   if (l.length === 1) return l[0].name
   return l.map((x) => `${x.code} ${x.name}`).join(', ')
 }
+
+/** The day's times must make sense (they are "HH:MM", so they compare as text): shooting cannot start before the general call, and cannot end before it starts. Empty times are not checked. */
+export function checkDayTimes(x: { general_call: string; shoot_start: string; shoot_end: string }): { start?: string; end?: string } {
+  const out: { start?: string; end?: string } = {}
+  if (x.shoot_start && x.general_call && x.shoot_start < x.general_call) out.start = `Shooting cannot start before the general call (${x.general_call}).`
+  if (x.shoot_end && x.shoot_start && x.shoot_end <= x.shoot_start) out.end = `Shooting must end after it starts (${x.shoot_start}).`
+  else if (x.shoot_end && !x.shoot_start && x.general_call && x.shoot_end <= x.general_call) out.end = `Shooting must end after the general call (${x.general_call}).`
+  return out
+}

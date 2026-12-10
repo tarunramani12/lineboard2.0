@@ -16,7 +16,7 @@ import { CallSheetSend, LockToggle } from '../components/CallSheetSend'
 import { googleMapsUrl, platformMapsUrl, useLocations } from '../lib/locations'
 import { MET_CREDIT, fetchWeather, useDayWeather, withinForecast } from '../lib/weather'
 import {
-  buildLocations, buildSnapshot, canEditSheets, cleanTimes, checkDayTimes, locationLine, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
+  buildLocations, buildSnapshot, canEditSheets, cleanTimes, checkDayTimes, locationLine, shootWindow, timeWarning, useCallSheets, type CallTimes, type SheetRevision, type SheetSnapshot,
 } from '../lib/callsheets'
 import { friendlyError } from '../lib/errors'
 import { estimateLines } from '../lib/fountain'
@@ -244,7 +244,7 @@ export default function CallSheetsPage() {
                       <button type="button" className="lb-btn lb-btn--sm" disabled={busy} onClick={() => void addSheet(d.id)}><Icon name="plus" /> Add call sheet</button>
                     </>
                   )}
-                  {editor && s && <LockToggle sheetId={s.id} locked={s.locked} published={s.rev_no > 0} refresh={refresh} onError={setError} />}
+                  {editor && s && <LockToggle sheetId={s.id} locked={s.locked} published={s.rev_no > 0} refresh={refresh} onError={setError} warning={warningFor(d.id, s.id)} />}
                 </div>
               )
               return editor && s && s.rev_no === 0 ? (
@@ -277,6 +277,9 @@ export default function CallSheetsPage() {
   }
   /** Total time to shoot today: every shot of the day plus its pickups and extra shots; a shot with no estimate counts as nothing. */
   const totalMinutes = [...dayShots, ...todayDS].reduce((n, x) => n + (x.minutes ?? 0), 0)
+  /** Minutes the shots of any day need (its shots plus pickups and extra shots). */
+  const neededOn = (dayId: string) => [...(shotsQ.data ?? []).filter((x) => shotDayId(x, sched.data?.placements ?? [], sched.data?.shotPlacements ?? []) === dayId), ...(dayShotsQ.data ?? []).filter((x) => x.day_id === dayId)].reduce((n, x) => n + (x.minutes ?? 0), 0)
+  const warningFor = (dayId: string, sheetId: string) => { const dr = sheetsQ.data?.drafts.get(sheetId); return timeWarning(neededOn(dayId), dr?.shoot_start, dr?.shoot_end) }
   const dsLabels = dayShotLabels(dayShotsQ.data ?? [], shotsQ.data ?? [], scenesQ.data ?? [])
   /** Pickups and extra shots whose own shot is not in today's list (extra shots, and pickups added on another day for a shot not listed here). */
   const dsLoose = todayDS.filter((d) => !d.parent_shot_id || !dayShots.some((x) => x.id === d.parent_shot_id))
@@ -421,7 +424,7 @@ export default function CallSheetsPage() {
                   </span>
                 </div>
                 <span className="lb-row">
-                  <LockToggle sheetId={sheet.id} locked={sheet.locked} published={published} refresh={refresh} onError={setError} />
+                  <LockToggle sheetId={sheet.id} locked={sheet.locked} published={published} refresh={refresh} onError={setError} warning={warningFor(sheet.day_id, sheet.id)} />
                   {!published && <button className="lb-btn lb-btn--primary" disabled={busy || !sheet.locked} onClick={() => void publish()}>Publish</button>}
                 </span>
               </div>
@@ -494,7 +497,7 @@ export default function CallSheetsPage() {
           )}
 
           <div className="lb-cs-cards">
-            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span>{(s.shoot_start || s.shoot_end) && <span className="lb-caption">Shooting {s.shoot_start || '–'} to {s.shoot_end || '–'}</span>}{totalMinutes > 0 && <span className="lb-caption">Total shooting time {timeText(totalMinutes)}</span>}</section>
+            <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">General crew call</span><span className="lb-bigtime">{s.general_call || <span className="lb-muted">Not set</span>}</span>{(s.shoot_start || s.shoot_end) && <span className="lb-caption">Shooting {s.shoot_start || '–'} to {s.shoot_end || '–'}</span>}{totalMinutes > 0 && <span className="lb-caption">Time the shots need {timeText(totalMinutes)}</span>}{(() => { const have = shootWindow(s.shoot_start, s.shoot_end); return have != null && <span className="lb-caption" style={totalMinutes > have ? { color: 'var(--lb-danger, #b3261e)', fontWeight: 600 } : undefined}>Shooting time chosen {timeText(have)}{totalMinutes > have ? `, ${timeText(totalMinutes - have)} short` : ''}</span> })()}</section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Location</span><strong>{locationLine(s) || <span className="lb-muted">Not set</span>}</strong><span className="lb-caption">Date {formatDate(s.date, true)}</span></section>
             <section className="lb-card lb-stack" style={{ padding: 16 }}><span className="lb-label">Scenes of the day</span>
               <span className="lb-row">{s.scenes.length ? s.scenes.map((x) => <span key={x.id}><SceneChip n={x.number} /></span>) : <span className="lb-muted">None yet</span>}</span></section>

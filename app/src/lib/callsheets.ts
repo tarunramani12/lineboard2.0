@@ -6,6 +6,7 @@ import type { CrewRow } from './castcrew'
 import type { Scene } from './types'
 import { headingParts, matchCast, type ShootDay } from './schedule'
 import { googleMapsUrl, type Loc } from './locations'
+import { timeText } from './shots'
 
 export interface CallSheet { id: string; project_id: string; day_id: string; rev_no: number; published_at: string | null; published_by: string | null; created_at: string; locked: boolean; locked_at: string | null; locked_by: string | null }
 /** Call and make-up time of one person on one shoot day, kept on the draft by person id. */
@@ -215,4 +216,17 @@ export function checkDayTimes(x: { general_call: string; shoot_start: string; sh
   if (x.shoot_end && x.shoot_start && x.shoot_end <= x.shoot_start) out.end = `Shooting must end after it starts (${x.shoot_start}).`
   else if (x.shoot_end && !x.shoot_start && x.general_call && x.shoot_end <= x.general_call) out.end = `Shooting must end after the general call (${x.general_call}).`
   return out
+}
+
+const clock = (x: string | undefined) => { const m = /^(\d{1,2}):(\d{2})$/.exec(x ?? ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null }
+/** Minutes between the shooting start and end, or null when either is not set or the end is not after the start. */
+export function shootWindow(start: string | undefined, end: string | undefined): number | null {
+  const a = clock(start), b = clock(end)
+  return a == null || b == null || b <= a ? null : b - a
+}
+/** The sentence shown before locking when the day's shots need more time than the shooting time chosen. Empty when it fits or there is nothing to compare. */
+export function timeWarning(needed: number, start: string | undefined, end: string | undefined): string {
+  const have = shootWindow(start, end)
+  if (!needed || have == null || needed <= have) return ''
+  return `The shots of this day need ${timeText(needed)}, but the shooting time is ${timeText(have)} (${start} to ${end}). That is ${timeText(needed - have)} short.`
 }

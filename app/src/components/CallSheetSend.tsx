@@ -129,18 +129,29 @@ export function CallSheetSend({ pid, block, days, sheets, nameOf, refresh, publi
 }
 
 /** The lock of one call sheet. Unlocking a published sheet asks first, because it also un-publishes it. */
-export function LockToggle({ sheetId, locked, published, refresh, onError }: { sheetId: string; locked: boolean; published: boolean; refresh: () => void; onError?: (m: string) => void }) {
+export function LockToggle({ sheetId, locked, published, refresh, onError, warning }: { sheetId: string; locked: boolean; published: boolean; refresh: () => void; onError?: (m: string) => void; warning?: string }) {
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState(false)
+  const [warn, setWarn] = useState(false)
   async function flip() {
-    setBusy(true); setAsk(false)
+    setBusy(true); setAsk(false); setWarn(false)
     const { error } = await supabase.rpc('set_call_sheet_locked', { sheet: sheetId, lock_it: !locked })
     setBusy(false)
     if (error) onError?.(friendlyError(error)); else refresh()
   }
   return (
     <>
-      <LockButton locked={locked} noun="call sheet" disabled={busy} onClick={() => (locked && published ? setAsk(true) : void flip())} />
+      <LockButton locked={locked} noun="call sheet" disabled={busy} onClick={() => (locked && published ? setAsk(true) : !locked && warning ? setWarn(true) : void flip())} />
+      {warn && (
+        <Dialog title="Not enough shooting time" onClose={() => setWarn(false)}>
+          <p>{warning}</p>
+          <p className="lb-caption">Change the shooting time or a shot's time first, or lock it as it is.</p>
+          <div className="lb-actions">
+            <button className="lb-btn lb-btn--primary" onClick={() => setWarn(false)}>Go back</button>
+            <button className="lb-btn" disabled={busy} onClick={() => void flip()}>Lock anyway</button>
+          </div>
+        </Dialog>
+      )}
       {ask && (
         <Dialog title="Unlock this call sheet?" onClose={() => setAsk(false)}>
           <p>{UNLOCK_NOTE}</p>

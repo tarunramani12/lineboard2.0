@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSnapshot, checkDayTimes, diffCount, diffSnapshots, type SheetSnapshot } from './callsheets'
+import { buildSnapshot, checkDayTimes, shootWindow, timeWarning, diffCount, diffSnapshots, type SheetSnapshot } from './callsheets'
 import type { CrewRow } from './castcrew'
 import type { Scene } from './types'
 import type { ShootDay } from './schedule'
@@ -72,5 +72,20 @@ describe('checkDayTimes', () => {
     expect(checkDayTimes({ general_call: '07:00', shoot_start: '08:00', shoot_end: '07:59' }).end).toContain('08:00')
     expect(checkDayTimes({ general_call: '07:00', shoot_start: '08:00', shoot_end: '08:00' }).end).toBeTruthy()
     expect(checkDayTimes({ general_call: '07:00', shoot_start: '', shoot_end: '06:00' }).end).toContain('07:00')
+  })
+})
+
+describe('time needed against time chosen', () => {
+  it('measures the shooting window', () => {
+    expect(shootWindow('08:00', '18:00')).toBe(600)
+    expect(shootWindow('08:00', '')).toBeNull()
+    expect(shootWindow('18:00', '08:00')).toBeNull()
+  })
+  it('warns only when the shots need more than the window', () => {
+    expect(timeWarning(600, '08:00', '18:00')).toBe('')
+    expect(timeWarning(0, '08:00', '09:00')).toBe('')
+    expect(timeWarning(600, '', '')).toBe('')
+    expect(timeWarning(600, '08:00', '16:00')).toContain('2 h short')
+    expect(timeWarning(600, '08:00', '16:00')).toContain('10 h')
   })
 })
